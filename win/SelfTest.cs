@@ -24,6 +24,41 @@ namespace HachiPet
             if (!ok) exitCode = 1;
         }
 
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentProcessId();
+
+        private void CheckHit(string title, bool ok, IntPtr hit)
+        {
+            Check(title, ok);
+            if (!ok) LogHit(hit);
+        }
+
+        // Use the actual hit. Never read titles or log handles, PIDs, paths or exception details.
+        private void LogHit(IntPtr hit)
+        {
+            var cls = new System.Text.StringBuilder(256);
+            string processName = "unavailable";
+            string style = "unavailable";
+            string sameProcess = "unavailable";
+            uint pid;
+            if (hit != IntPtr.Zero && Desktop.GetWindowThreadProcessId(hit, out pid) != 0)
+            {
+                sameProcess = (pid == GetCurrentProcessId()).ToString();
+                Desktop.GetClassName(hit, cls, cls.Capacity);
+                style = "0x" + Desktop.GetWindowLong(hit, Desktop.ExStyle).ToString("X8");
+                try
+                {
+                    using (var process = Process.GetProcessById((int)pid))
+                        processName = process.ProcessName;
+                }
+                catch (ArgumentException) { } // Window closed before the lookup.
+                catch (InvalidOperationException) { }
+                catch (System.ComponentModel.Win32Exception) { }
+            }
+            Log("class=" + (cls.Length == 0 ? "unavailable" : cls.ToString()) +
+                " process=" + processName + " exStyle=" + style + " sameProcess=" + sameProcess);
+        }
+
         private async Task<double> Number(string script)
         {
             string result = await web.ExecuteScriptAsync(script);
@@ -120,14 +155,15 @@ namespace HachiPet
                     panel.BackColor = color;
                     panel.Refresh();
                     await Task.Delay(200);
-                    bool routed = Desktop.WindowFromPoint(outside) == panel.Handle &&
-                                  Desktop.WindowFromPoint(inside) == mouse.Handle;
+                    IntPtr panelHit = Desktop.WindowFromPoint(outside);
+                    IntPtr petHit = Desktop.WindowFromPoint(inside);
+                    bool routed = panelHit == panel.Handle && petHit == mouse.Handle;
                     IntPtr dc = GetDC(IntPtr.Zero);
-                    try
-                    {
-                        Check("桌面合成与穿透 " + color.Name, routed && Matches(dc, outside, color) && !Matches(dc, inside, color));
-                    }
+                    bool composed;
+                    try { composed = routed && Matches(dc, outside, color) && !Matches(dc, inside, color); }
                     finally { ReleaseDC(IntPtr.Zero, dc); }
+                    CheckHit("桌面合成与穿透 " + color.Name, composed,
+                        panelHit != panel.Handle ? panelHit : petHit);
                 }
             }
         }
@@ -139,7 +175,7 @@ namespace HachiPet
 
         private void SendMouse(int message, double x, double y)
         {
-            Point point = Pixels(x, y);
+            Point point = mouse.PointToClient(PointToScreen(Pixels(x, y)));
             int packed = (point.X & 0xffff) | (point.Y << 16);
             IntPtr keys = message == MouseWindow.LeftUp ? IntPtr.Zero : new IntPtr(1);
             Desktop.SendMessage(mouse.Handle, message, keys, new IntPtr(packed));
@@ -156,25 +192,236 @@ namespace HachiPet
             await Task.Delay(500);
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WindowRect { public int Left, Top, Right, Bottom; }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hwnd, out WindowRect rect);
+
+        private void LogBrowserWindows(string phase, uint browserPid)
+        {
+            var details = new System.Text.StringBuilder();
+            int count = 0;
+            bool enumerated = Desktop.VisitBrowserWindows(browserPid, delegate(IntPtr hwnd, string name)
+            {
+                count++;
+                WindowRect rect;
+                string size = GetWindowRect(hwnd, out rect)
+                    ? (rect.Right - rect.Left) + "x" + (rect.Bottom - rect.Top) : "unavailable";
+                int style = Desktop.GetWindowLong(hwnd, Desktop.ExStyle);
+                details.AppendFormat(" [{0} {1} WS_EX_TRANSPARENT={2}]", name, size,
+                    (style & Desktop.Transparent) != 0);
+            });
+            Log(phase + " browser: Chrome_* count=" + (enumerated ? count.ToString() : "unavailable") + details);
+        }
+
+        private void CheckRoutingGrid(string phase)
+        {
+            uint browserPid = BrowserPid;
+            LogBrowserWindows(phase, browserPid);
+            int blank = 0, blocked = 0, browser = 0;
+            for (int row = 0; row < 9; row++)
+            {
+                for (int column = 0; column < 13; column++)
+                {
+                    var screen = PointToScreen(new Point((2 * column + 1) * Width / 26, (2 * row + 1) * Height / 18));
+                    if (mouse.Accepts(screen)) continue;
+                    blank++;
+                    string layer = BlockingLayer(screen, browserPid);
+                    if (layer != null) blocked++;
+                    if (layer == "browser") browser++;
+                }
+            }
+            Log(phase + " grid: blank=" + blank + ", blocked=" + blocked + ", browser=" + browser +
+                ", input size=" + mouse.Width + "x" + mouse.Height + ", visible=" + mouse.Visible);
+            Check(phase + " 空白处穿透且外框不超过工作区一半",
+                browserPid != 0 && blank > 58 && blocked == 0 && HitLayout.Fits(mouse.Bounds, ClientSize));
+        }
+
+        private async Task CheckCaptureLoss()
+        {
+            double x = await Number("PET.body.F.x"), y = await Number("PET.body.floor-65");
+            SendMouse(MouseWindow.LeftDown, x, y);
+            bool pressed = mouse.Dragging && await WaitFor("!!PET.body.pull");
+            Desktop.SendMessage(mouse.Handle, 0x215, IntPtr.Zero, IntPtr.Zero);
+            Check("丢失捕获后立即松手", pressed && !mouse.Dragging && !mouse.Capture &&
+                await WaitFor("!PET.body.pull && PET.body.mode==='sit'"));
+            await Task.Delay(300);
+            CheckRoutingGrid("丢失捕获");
+        }
+
+        private async Task CheckEmptyHits()
+        {
+            // Pause the isolated page so a breathing animation cannot replace a synthetic frame.
+            await web.ExecuteScriptAsync("PET.manual(true)");
+            await Task.Delay(200);
+            var normal = mouse.LastHits;
+            Point head = PointToScreen(Pixels(await Number("PET.body.F.x"), await Number("PET.body.floor-65")));
+            IntPtr foreground = Desktop.GetForegroundWindow();
+            var huge = new[] { 0.0, 0.0, Width / scale + 1, Height / scale + 1 };
+            mouse.SetHits(new[] { normal[0], huge });
+            IntPtr headHit = Desktop.WindowFromPoint(head);
+            CheckHit("超半屏时保留首框", mouse.Accepts(head) && headHit == mouse.Handle &&
+                HitLayout.Fits(mouse.Bounds, ClientSize) && !mouse.Accepts(PointToScreen(new Point(10, 10))), headHit);
+            mouse.SetHits(new[] { huge });
+            bool clear;
+            using (var graphics = mouse.CreateGraphics())
+                clear = mouse.Empty && mouse.Region != null && mouse.Region.IsEmpty(graphics);
+            Rectangle residual = mouse.Bounds;
+            uint browserPid = BrowserPid;
+            int intercepted = 0;
+            for (int y = residual.Top; y < residual.Bottom; y++)
+                for (int x = residual.Left; x < residual.Right; x++)
+                    if (BlockingLayer(new Point(x, y), browserPid) != null) intercepted++;
+            Log("Empty region: residual=" + residual + " blocked pixels=" + intercepted);
+            Check("无效首框清空命中区，残余窗口逐像素穿透", clear && !mouse.Visible && intercepted == 0);
+            CheckRoutingGrid("无效框");
+
+            await Task.Delay(20);
+            mouse.SetHits(normal);
+            headHit = Desktop.WindowFromPoint(head);
+            CheckHit("下一帧恢复真实命中且不抢焦点", mouse.Visible && mouse.Owner == this &&
+                Desktop.GetForegroundWindow() == foreground && mouse.Accepts(head) &&
+                headHit == mouse.Handle, headHit);
+            ToggleVisibility();
+            ToggleVisibility();
+            await Task.Delay(150);
+            headHit = Desktop.WindowFromPoint(head);
+            CheckHit("重新显示后鼠标层仍在角色上方", mouse.Visible && headHit == mouse.Handle, headHit);
+            CheckRoutingGrid("重新显示");
+            await web.ExecuteScriptAsync("PET.manual(false)");
+        }
+
+        [DllImport("user32.dll")]
+        private static extern int SetWindowRgn(IntPtr window, IntPtr region, bool redraw);
+        private bool testingRouting;
+
+        // Drop the native region on our own tiny two-box test window only. The logical
+        // hit boxes stay intact, so the real WindowFromPoint probe detects the gap.
+        private void RemoveTestRegion()
+        {
+            if (shots == null || !testingRouting || mouse.Width > 96 || mouse.Height > 64 ||
+                SetWindowRgn(mouse.Handle, IntPtr.Zero, true) == 0)
+                throw new InvalidOperationException("无法模拟小窗口的命中区丢失。");
+        }
+
+        private async Task CheckRoutingRepair()
+        {
+            await web.ExecuteScriptAsync("PET.manual(true)");
+            await Task.Delay(220);
+            var normal = mouse.LastHits;
+            var center = new Point(Width / 2, Height / 2);
+            Point gap = PointToScreen(center);
+            Point hit = PointToScreen(new Point(center.X - 9, center.Y));
+            var sample = new[] {
+                new[] { (center.X - 12) / scale, (center.Y - 4) / scale, 6 / scale, 8 / scale },
+                new[] { (center.X + 6) / scale, (center.Y - 4) / scale, 6 / scale, 8 / scale }
+            };
+            routingGuard.Stop();
+            previouslyBlocked = false;
+            testingRouting = true;
+            mouse.SetHits(sample);
+            if (BlockingLayer(gap, BrowserPid) != null || Desktop.WindowFromPoint(hit) != mouse.Handle || routingRepairs != 0)
+                throw new InvalidOperationException("修复测试前的分区命中异常。");
+            RemoveTestRegion();
+            if (BlockingLayer(gap, BrowserPid) != "mouse") throw new InvalidOperationException("未能复现丢失窗口区域。");
+
+            var elapsed = Stopwatch.StartNew();
+            routingGuard.Start();
+            while (!closing && routingRepairs == 0 && elapsed.ElapsedMilliseconds < 4000)
+                await Task.Delay(30);
+            if (closing) return;
+            testingRouting = false;
+            Log("Routing repair: elapsed=" + elapsed.ElapsedMilliseconds + " ms, count=" + routingRepairs);
+            Check("连续两次拦截后重设穿透并恢复分区命中", routingRepairs == 1 &&
+                elapsed.ElapsedMilliseconds >= 900 && Visible && mouse.Visible &&
+                (Desktop.GetWindowLong(Handle, Desktop.ExStyle) & Desktop.Transparent) != 0 &&
+                (Desktop.GetWindowLong(mouse.Handle, Desktop.ExStyle) & Desktop.Transparent) == 0 &&
+                BlockingLayer(gap, BrowserPid) == null && Desktop.WindowFromPoint(hit) == mouse.Handle);
+            mouse.SetHits(normal);
+            await web.ExecuteScriptAsync("PET.manual(false)");
+        }
+
+        private static bool IsForeignTopmost(IntPtr hit, uint browserPid)
+        {
+            // A blocked test must still fail for our own layers or our WebView.
+            if (hit == IntPtr.Zero || browserPid == 0 || Desktop.IsBrowserWindow(hit, browserPid))
+                return false;
+            const uint Root = 2; // GA_ROOT
+            const int Topmost = 0x00000008; // WS_EX_TOPMOST
+            IntPtr root = Desktop.GetAncestor(hit, Root);
+            uint pid, rootPid;
+            if (root == IntPtr.Zero || Desktop.GetWindowThreadProcessId(hit, out pid) == 0 ||
+                Desktop.GetWindowThreadProcessId(root, out rootPid) == 0) return false;
+            uint self = GetCurrentProcessId();
+            return pid != self && rootPid != self && (Desktop.GetWindowLong(root, Desktop.ExStyle) & Topmost) != 0;
+        }
+
+        private bool TestPointFree(Point point, uint browserPid)
+        {
+            IntPtr hit = Desktop.WindowFromPoint(point);
+            return hit != IntPtr.Zero && !mouse.Accepts(point) && BlockingLayer(point, browserPid, hit) == null &&
+                !IsForeignTopmost(hit, browserPid);
+        }
+
+        private async Task<double> ChooseTestSeat(double x, double y)
+        {
+            Point original = PointToScreen(Pixels(x, y));
+            IntPtr hit = Desktop.WindowFromPoint(original);
+            uint browserPid = BrowserPid;
+            if (!mouse.Accepts(original) || !IsForeignTopmost(hit, browserPid))
+            {
+                uint pid;
+                string owner = hit != IntPtr.Zero && Desktop.GetWindowThreadProcessId(hit, out pid) != 0
+                    ? (pid == GetCurrentProcessId()).ToString() : "unavailable";
+                Log("Test seat: unchanged, sameProcess=" + owner);
+                return x;
+            }
+
+            Log("Test seat: another process has a topmost window at the character point");
+            LogHit(hit);
+            // Move only the isolated page's character. Leave room to drag left and
+            // for the board sample 140 CSS pixels to the left of the character.
+            foreach (double fraction in new[] { 0.70, 0.50, 0.30 })
+            {
+                int candidate = (int)Math.Round(ClientSize.Width / scale * fraction);
+                if (candidate < 200 || Math.Abs(candidate - x) < 160) continue;
+                Point target = PointToScreen(Pixels(candidate, y));
+                Point board = PointToScreen(Pixels(candidate - 140, y));
+                if (!TestPointFree(target, browserPid) || !TestPointFree(board, browserPid)) continue;
+                await web.ExecuteScriptAsync("PET.body.F.x=" + candidate);
+                if (!await WaitFor("PET.body.mode==='sit' && PET.body.F.x===" + candidate,
+                    hostReady: () => mouse.Accepts(target) && !mouse.Accepts(original)))
+                    throw new InvalidOperationException("自测换位后网页与命中区未同步。");
+                Log("Test seat: moved test pet only, CSS x=" + candidate);
+                return candidate;
+            }
+            throw new InvalidOperationException("自测角色点被其他进程的置顶窗口占用，没有可用的测试位置。");
+        }
+
         private async Task ExerciseMouse()
         {
             double x = await Number("PET.body.F.x"), floor = await Number("PET.body.floor");
             double y = floor - 65;
+            x = await ChooseTestSeat(x, y);
             double head = await Number("PET.body.dim.head");
             double minimumY = head + 24;
             double high = Math.Max(minimumY, floor - 690);
             double low = floor - Math.Min(385, (floor - high) * 0.58);
             double left = x - Math.Min(160, x * 0.4);
             Point inside = PointToScreen(Pixels(x, y)), outside = PointToScreen(Pixels(20, y));
-            IntPtr through = Desktop.WindowFromPoint(outside);
-            Check("真实命中窗口只盖她", Desktop.WindowFromPoint(inside) == mouse.Handle &&
-                through != mouse.Handle && through != Handle && !mouse.Region.IsVisible(Pixels(x, 20)));
+            IntPtr petHit = Desktop.WindowFromPoint(inside);
+            IntPtr outsideHit = Desktop.WindowFromPoint(outside);
+            bool clear = BlockingLayer(outside, BrowserPid, outsideHit) == null;
+            CheckHit("真实命中窗口只盖她", petHit == mouse.Handle && clear &&
+                !mouse.Accepts(PointToScreen(Pixels(x, 20))), petHit != mouse.Handle || clear ? petHit : outsideHit);
             bool taskbarBelow = Bottom < Screen.PrimaryScreen.Bounds.Bottom;
             double gap = ClientSize.Height - floor * scale;
             Log("Foot gap in physical pixels: " + gap + ", bottom taskbar: " + taskbarBelow);
             Check("主屏工作区和脚底位置", Bounds == Desktop.WorkArea() &&
                 Math.Abs(gap - (taskbarBelow ? 0 : 6 * scale)) <= Math.Ceiling(scale));
             Check("DPI 与 CSS 像素一致", Math.Abs(await Number("devicePixelRatio") - scale) < 0.01);
+            CheckRoutingGrid("坐姿");
             await Shot("1_坐");
             await CheckComposition(inside, PointToScreen(Pixels(x - 140, y)));
 
@@ -195,7 +442,7 @@ namespace HachiPet
             await Pull(x, low, left, high);
             double second = await Number("PET.ratio()");
             Check("越拉越长 " + second.ToString("F2"), second > first + 0.5 && await WaitFor("PET.body.mode==='held'"));
-            Check("拖动中命中区保持不变", mouse.Region.IsVisible(Pixels(x, y)));
+            Check("拖动中命中区保持不变", mouse.Accepts(PointToScreen(Pixels(x, y))));
             await Shot("3_超长");
             SendMouse(MouseWindow.LeftUp, left, high);
             Check("松手先愣住", await WaitFor("PET.look()==='noodle_free'", 750));
@@ -203,6 +450,9 @@ namespace HachiPet
             Check("弹回坐好", await WaitFor("PET.body.mode==='sit' && !PET.body.pull", 4000));
             await Task.Delay(700);
             await Shot("5_坐回");
+            CheckRoutingGrid("松手回弹");
+            await CheckCaptureLoss();
+            await CheckEmptyHits();
         }
 
         private async Task ExerciseBridge()
@@ -221,8 +471,9 @@ namespace HachiPet
             Check("长过屏幕顶倒挂", await WaitFor("PET.look()==='hang'", 10000));
             await Task.Delay(1400);
             Check("干活时只有头挡鼠标", wantPointer &&
-                mouse.Region.IsVisible(Pixels(await Number("PET.body.H.x"), await Number("PET.body.H.y"))) &&
-                !mouse.Region.IsVisible(Pixels(await Number("PET.body.F.x"), await Number("PET.body.floor-45"))));
+                mouse.Accepts(PointToScreen(Pixels(await Number("PET.body.H.x"), await Number("PET.body.H.y")))) &&
+                !mouse.Accepts(PointToScreen(Pixels(await Number("PET.body.F.x"), await Number("PET.body.floor-45")))));
+            CheckRoutingGrid("倒挂");
             await Shot("7_倒挂");
             await web.ExecuteScriptAsync("PET.pointer(PET.body.F.x,PET.body.floor-80)");
             Check("碰到身体会让开", await WaitFor("document.body.classList.contains('see')"));
@@ -288,6 +539,7 @@ namespace HachiPet
         {
             try
             {
+                LogBrowserWindows("ready", BrowserPid);
                 Log("Windows " + Environment.OSVersion.Version + " x64, WebView2 " + environment.BrowserVersionString);
                 Log("DPI " + Desktop.GetDpiForWindow(Handle) + ", scale " + scale.ToString("P0") + ", work area " + Bounds);
                 Log("HachiPet.exe " + new FileInfo(Application.ExecutablePath).Length + " bytes");
@@ -298,11 +550,14 @@ namespace HachiPet
                 Check("收到静音和跟随设置", state.muted && state.follow);
                 await web.ExecuteScriptAsync("PET.skin('tang')");
                 Check("换到糖猫", await WaitFor("PET.cfg.skin==='tang'", hostReady: () => state.skin == "tang"));
+                await Task.Delay(320);
+                CheckRoutingGrid("糖猫");
                 await web.ExecuteScriptAsync("PET.skin('anime')");
                 Check("换回原版", await WaitFor("PET.cfg.skin==='anime'", hostReady: () => state.skin == "anime"));
                 await MeasureIdle();
                 await ExerciseMouse();
                 await ExerciseBridge();
+                await CheckRoutingRepair();
                 Log(exitCode == 0 ? "PASS all" : "FAIL see above");
                 Close();
             }

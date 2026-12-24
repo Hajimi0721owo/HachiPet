@@ -37,6 +37,9 @@ namespace HachiPet
         private readonly Timer watchdog = new Timer { Interval = 30000 };
         private readonly Timer pointer = new Timer { Interval = 16 };
         private readonly Timer agents = new Timer { Interval = 2000 };
+        private readonly Timer routingGuard = new Timer { Interval = 500 };
+        private bool previouslyBlocked;
+        private int routingRepairs;
         private AgentWatch watch;
         private readonly Timer idleTimer = new Timer { Interval = 400 };
 
@@ -183,6 +186,7 @@ namespace HachiPet
             shots = path;
             paths = selected;
             if (shots != null) watch = new AgentWatch(paths.AgentRoot);
+            routingGuard.Tick += delegate { CheckRouting(); };
             idleTimer.Tick += delegate { UpdateIdle(); };
             Text = "哈基米桌宠";
             Bounds = Desktop.WorkArea();
@@ -212,6 +216,7 @@ namespace HachiPet
             try
             {
                 if (!Desktop.SetLayeredWindowAttributes(Handle, 0, 255, 2)) throw new Win32Exception();
+                routingGuard.Start();
                 if (!File.Exists(Path.Combine(webRoot, "index.html"))) throw new FileNotFoundException("缺少 web/index.html");
                 CoreWebView2Environment.SetLoaderDllFolderPath(AppDomain.CurrentDomain.BaseDirectory);
                 var options = new CoreWebView2EnvironmentOptions();
@@ -233,6 +238,9 @@ namespace HachiPet
                 composition = new Composition(Handle, controller);
                 controller.IsVisible = true;
                 web = controller.CoreWebView2;
+#if SELFTEST
+                if (shots != null) LogBrowserWindows("created", BrowserPid);
+#endif
                 web.Settings.AreDefaultContextMenusEnabled = false;
                 web.Settings.AreDevToolsEnabled = false;
                 web.Settings.IsStatusBarEnabled = false;
@@ -251,11 +259,125 @@ namespace HachiPet
                         a.Response = environment.CreateWebResourceResponse(null, 403, "Blocked", "");
                 };
                 web.WebMessageReceived += Receive;
-                web.NavigationCompleted += delegate { Desktop.MakeWebViewClickThrough(web.BrowserProcessId); };
+                web.NavigationCompleted += delegate { Desktop.MakeWebViewClickThrough(BrowserPid); };
                 web.Navigate(Page);
             }
             catch (WebView2RuntimeNotFoundException) { Fail("未找到 Microsoft Edge WebView2 Runtime。"); }
             catch (Exception ex) { Fail(shots == null ? ex.Message : ex.ToString()); }
+        }
+
+        // Never reuse a PID from a previous WebView after shutdown or a browser crash.
+        private uint BrowserPid
+        {
+            get
+            {
+                if (closing || web == null) return 0;
+                try { return web.BrowserProcessId; }
+                catch (InvalidOperationException) { return 0; }
+                catch (InvalidComObjectException) { return 0; }
+                catch (COMException) { return 0; }
+            }
+        }
+
+        private string BlockingLayer(Point point, uint browserPid)
+        {
+            return BlockingLayer(point, browserPid, Desktop.WindowFromPoint(point));
+        }
+
+        private string BlockingLayer(Point point, uint browserPid, IntPtr hit)
+        {
+            if (hit == Handle) return "display";
+            if (Desktop.IsBrowserWindow(hit, browserPid)) return "browser";
+            if (mouse != null && mouse.IsHandleCreated && hit == mouse.Handle && !mouse.Accepts(point))
+                return "mouse";
+            return null;
+        }
+
+        private bool FindBlockedPoint(uint browserPid, out Point point, out string layer)
+        {
+            // Only probe the host layers and this WebView’s browser process.
+            point = new Point(Left + Width / 2, Top + Height / 2);
+            layer = BlockingLayer(point, browserPid);
+            if (layer != null) return true;
+            point = new Point(Left + 8, Top + 8);
+            layer = BlockingLayer(point, browserPid);
+            if (layer != null) return true;
+            if (mouse != null && mouse.Dragging) return false;
+            point = Cursor.Position;
+            layer = BlockingLayer(point, browserPid);
+            return layer != null;
+        }
+
+        private void RoutingLog(string action, Point point, string layer)
+        {
+            string line = DateTimeOffset.Now.ToString("o") + " " + action + " point=" + point + " layer=" + layer;
+            try
+            {
+                string root = shots ?? AppDomain.CurrentDomain.BaseDirectory;
+                File.AppendAllText(Path.Combine(root, "routing.log"), line + Environment.NewLine);
+            }
+            catch (IOException) { System.Diagnostics.Debug.WriteLine(line); }
+            catch (UnauthorizedAccessException) { System.Diagnostics.Debug.WriteLine(line); }
+        }
+
+        private void HideLayers()
+        {
+            previouslyBlocked = false;
+            if (mouse != null) mouse.Present(false);
+            Hide();
+        }
+
+        private void CheckRouting()
+        {
+            Point point;
+            string layer;
+            if (closing) return;
+            uint browserPid = BrowserPid;
+            if (!Visible || !FindBlockedPoint(browserPid, out point, out layer))
+            {
+                // Navigation can finish before the input window exists. Also cover
+                // replacements that do not overlap any of the three sample points.
+                Desktop.MakeWebViewClickThrough(browserPid);
+                previouslyBlocked = false;
+                return;
+            }
+            if (!previouslyBlocked)
+            {
+                previouslyBlocked = true;
+                RoutingLog("first", point, layer);
+                return;
+            }
+
+            RoutingLog("repair", point, layer);
+            HideLayers();
+            routingRepairs++;
+            try
+            {
+                Desktop.ResetLayer(Handle, true);
+                if (mouse != null)
+                {
+                    mouse.CancelDrag();
+                    Desktop.ResetLayer(mouse.Handle, false);
+                    mouse.SetHits(mouse.LastHits);
+                }
+                Show();
+                if (ready && mouse != null) mouse.Present(true);
+                browserPid = BrowserPid;
+                Desktop.MakeWebViewClickThrough(browserPid);
+                string hit = BlockingLayer(point, browserPid);
+                if (hit == null && !FindBlockedPoint(browserPid, out point, out hit)) return;
+                layer = hit;
+            }
+            catch (Exception ex)
+            {
+                Fail("重设桌宠窗口失败 " + ex.Message);
+                return;
+            }
+
+            HideLayers();
+            RoutingLog("exit", point, layer);
+            exitCode = 4;
+            Close();
         }
 
         private void Arrange()
@@ -274,7 +396,7 @@ namespace HachiPet
             controller.NotifyParentWindowPositionChanged();
             mouse.LayoutFor(Bounds, scale);
             lastPointer = null;
-            if (web != null) Desktop.MakeWebViewClickThrough(web.BrowserProcessId);
+            Desktop.MakeWebViewClickThrough(BrowserPid);
         }
 
         protected override void WndProc(ref Message m)
@@ -314,8 +436,9 @@ namespace HachiPet
         private void BeginSession()
         {
             if (closing) return;
-            if (web != null) Desktop.MakeWebViewClickThrough(web.BrowserProcessId);
-            mouse.Show(this);
+            Desktop.MakeWebViewClickThrough(BrowserPid);
+            mouse.Owner = this;
+            mouse.Present(true);
 #if SELFTEST
             if (shots != null)
             {
@@ -392,6 +515,24 @@ namespace HachiPet
             finally { sendingPointer = false; }
         }
 
+        private void ToggleVisibility()
+        {
+            mouse.CancelDrag();
+            if (Visible)
+            {
+                HideLayers();
+                controller.IsVisible = false;
+            }
+            else
+            {
+                Show();
+                Arrange();
+                controller.IsVisible = true;
+                mouse.Present(true);
+            }
+            RefreshPointer();
+        }
+
         private void BuildMenu()
         {
             var toy = Command("拿出逗猫棒", () => state.toy ? "PET.toy(false)" : "PET.toy(true)");
@@ -413,13 +554,7 @@ namespace HachiPet
             var large = Command("大只", () => "PET.setSize(1.4)");
             menu.Items.Add(new ToolStripSeparator());
             Command("叫她回来", () => "PET.home()");
-            menu.Items.Add("躲起来 / 出来", null, delegate
-            {
-                mouse.CancelDrag();
-                if (Visible) { mouse.Hide(); controller.IsVisible = false; Hide(); }
-                else { Show(); Arrange(); controller.IsVisible = true; mouse.Show(); }
-                RefreshPointer();
-            });
+            menu.Items.Add("躲起来 / 出来", null, delegate { ToggleVisibility(); });
             menu.Items.Add("退出", null, delegate { Close(); });
             menu.Opening += delegate
             {
@@ -464,7 +599,10 @@ namespace HachiPet
         private void Fail(string message)
         {
             if (closing) return;
+            closing = true;
+            routingGuard.Stop();
             watchdog.Stop();
+            HideLayers();
             exitCode = 1;
             if (shots == null) MessageBox.Show(message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             else File.AppendAllText(Path.Combine(shots, "selftest.txt"), "FAIL " + message + Environment.NewLine);
@@ -474,6 +612,7 @@ namespace HachiPet
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             closing = true;
+            routingGuard.Dispose();
             watchdog.Dispose();
             pointer.Dispose();
             agents.Dispose();
