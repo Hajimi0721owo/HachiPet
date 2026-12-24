@@ -32,6 +32,39 @@ namespace HachiPet
                 throw new Win32Exception();
             return Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
         }
+
+        private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int length);
+        [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hwnd, int index);
+        [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
+        [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+
+        // WebView2 runs its input window in a separate browser process as a full
+        // work-area top-level window. Without WS_EX_TRANSPARENT it swallows every
+        // click before it reaches desktop icons or the windows below; input is
+        // forwarded through MouseWindow instead.
+        internal static void MakeWebViewClickThrough(uint browserPid)
+        {
+            EnumWindows(delegate(IntPtr hwnd, IntPtr lParam)
+            {
+                uint pid;
+                GetWindowThreadProcessId(hwnd, out pid);
+                if (pid != browserPid) return true;
+                var cls = new System.Text.StringBuilder(128);
+                GetClassName(hwnd, cls, cls.Capacity);
+                if (!cls.ToString().StartsWith("Chrome_", StringComparison.Ordinal)) return true;
+                int ex = GetWindowLong(hwnd, -20);
+                if ((ex & 0x20) == 0)
+                {
+                    SetWindowLong(hwnd, -20, ex | 0x20);
+                    SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
+                        0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020); // NOSIZE|NOMOVE|NOZORDER|NOACTIVATE|FRAMECHANGED
+                }
+                return true;
+            }, IntPtr.Zero);
+        }
     }
 
     // Only the initial vtable entries used here, in dcomp.h order. The WebView

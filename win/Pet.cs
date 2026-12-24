@@ -251,6 +251,7 @@ namespace HachiPet
                         a.Response = environment.CreateWebResourceResponse(null, 403, "Blocked", "");
                 };
                 web.WebMessageReceived += Receive;
+                web.NavigationCompleted += delegate { Desktop.MakeWebViewClickThrough(web.BrowserProcessId); };
                 web.Navigate(Page);
             }
             catch (WebView2RuntimeNotFoundException) { Fail("未找到 Microsoft Edge WebView2 Runtime。"); }
@@ -273,6 +274,7 @@ namespace HachiPet
             controller.NotifyParentWindowPositionChanged();
             mouse.LayoutFor(Bounds, scale);
             lastPointer = null;
+            if (web != null) Desktop.MakeWebViewClickThrough(web.BrowserProcessId);
         }
 
         protected override void WndProc(ref Message m)
@@ -312,6 +314,7 @@ namespace HachiPet
         private void BeginSession()
         {
             if (closing) return;
+            if (web != null) Desktop.MakeWebViewClickThrough(web.BrowserProcessId);
             mouse.Show(this);
 #if SELFTEST
             if (shots != null)
