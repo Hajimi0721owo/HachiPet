@@ -22,7 +22,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     var win: NSPanel!, web: PetView!, item: NSStatusItem!, rects: [CGRect] = []
     let menu = NSMenu(), queue = DispatchQueue(label: "agents", qos: .utility)
     var state: [String: Any] = [:], wantPointer = false, every = 0.016, sentAt = 0.0, sentP = CGPoint.zero, seenP = CGPoint.zero, movedAt = 0.0, timer: Timer?
-    var hiddenByUser = false, hiddenByFull = false, fullSeen = 0, fakeArea: NSRect?, idleTold = (0.0, 0.0), film = false, filmTold = false
+    var hiddenByUser = false, hiddenByFull = false, hideInFullscreen = UserDefaults.standard.bool(forKey: "hideInFullscreen"), fullSeen = 0, fakeArea: NSRect?, idleTold = (0.0, 0.0), film = false, filmTold = false
     var watch: AgentWatch?
     private var lastState = ""
     private var lastSent = 0.0
@@ -50,7 +50,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         web.setValue(false, forKey: "drawsBackground")
         win = NSPanel(contentRect: area(), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         win.isOpaque = false; win.backgroundColor = .clear; win.hasShadow = false; win.hidesOnDeactivate = false
-        win.level = .floating; win.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenNone]
+        win.level = .floating; win.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
         win.ignoresMouseEvents = true; win.contentView = web
         if testing {
             win.alphaValue = 0
@@ -63,6 +63,16 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         if !testing { buildMenu(); poll() }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.settle()
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self = self, !self.testing else { return }
+            self.settle()
+            if !self.hiddenByUser && !self.hiddenByFull { self.win.orderFrontRegardless() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                guard let self = self, !self.testing else { return }
+                self.settle()
+                if !self.hiddenByUser && !self.hiddenByFull { self.win.orderFrontRegardless() }
+            }
         }
     }
     func hits(_ p: CGPoint) -> Bool { rects.contains { $0.contains(p) } }

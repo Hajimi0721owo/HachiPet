@@ -22,7 +22,7 @@ Mac 用 `webkit.messageHandlers.pet`，Windows 用 `chrome.webview.postMessage`�
 | stopAgents() | 清空任务、收工气泡队列和这一轮收起标记。原生侧同时停止调度，丢弃已在途读取的结果 |
 | user(seconds, watching) | 观察期间的键鼠空闲时长及视频判断。Windows 的 watching 固定为 false |
 | pointer(x,y) | 光标相对工作区的位置，可在窗口外 |
-| setSize、home、skin | 0.75、1 或 1.4 倍。坐着时回到右侧。原版用 anime，糖猫玩偶用 tang |
+| setSize、home、skin | 0.75、1 或 1.4 倍。坐着时回到右侧。原版用 anime，糖猫玩偶用 tang，GPT娘用 gpt，大肥鱼用 fish |
 | grow、toy、mute、demo | 长度用 none、little、free。玩具和静音用布尔值。快进使用模拟时钟 |
 
 ## 为什么要问一次权限
@@ -33,7 +33,7 @@ Mac 用 `webkit.messageHandlers.pet`，Windows 用 `chrome.webview.postMessage`�
 
 Mac 另用系统电源断言、相关进程路径和键鼠空闲时长做估计。Windows 用 GetLastInputInfo。日常交互需要鼠标位置及按键状态，Mac 从系统窗口列表取边界和层级。普通模式没有屏幕抓取、剪贴板读取或键盘内容钩子。自测只使用自己构造的输入，Windows 图形自测还会检查临时测试底板上的像素。
 
-Web 本地存储使用 skin、size、muted、grow、best，并兼容旧键 alone。没有保存观察同意状态。Mac 的选屏信息另存于偏好键 screen。
+Web 本地存储使用 skin、size、muted、grow、best，并兼容旧键 alone。没有保存观察同意状态。Mac 的选屏信息与全屏避让偏好另存于偏好键 screen 与 hideInFullscreen。
 
 ## Antigravity 的匿名事件
 

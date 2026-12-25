@@ -8,7 +8,7 @@ extension App: NSMenuDelegate {
             ("本次观察 Agent…", "observe"),
             ("长度", ""), ("不变长", "PET.grow('none')"), ("一点点（你走开才长）", "PET.grow('little')"), ("随便长", "PET.grow('free')"), nil,
             ("出声", "PET.mute(PET.sound.on)"), nil,
-            ("原版", "PET.skin('anime')"), ("糖猫玩偶", "PET.skin('tang')"), nil,
+            ("原版", "PET.skin('anime')"), ("糖猫玩偶", "PET.skin('tang')"), ("GPT娘", "PET.skin('gpt')"), ("大肥鱼", "PET.skin('fish')"), nil,
             ("小只", "PET.setSize(0.75)"), ("刚好", "PET.setSize(1)"), ("大只", "PET.setSize(1.4)"), nil,
             ("叫她回来", "PET.home()"),
         ]
@@ -17,7 +17,7 @@ extension App: NSMenuDelegate {
             let i = NSMenuItem(title: name, action: #selector(run(_:)), keyEquivalent: ""); i.target = self; i.representedObject = code; menu.addItem(i)
             if code.isEmpty { i.action = nil }                    // 只是个小标题
         }
-        for (name, s) in [("换到另一块屏幕", #selector(nextScreen)), ("躲起来 / 出来", #selector(toggle)), ("退出", #selector(quit))] {
+        for (name, s) in [("换到另一块屏幕", #selector(nextScreen)), ("全屏时显示", #selector(toggleHideFullscreen)), ("躲起来 / 出来", #selector(toggle)), ("退出", #selector(quit))] {
             let i = NSMenuItem(title: name, action: s, keyEquivalent: ""); i.target = self; menu.addItem(i)
         }
         menu.delegate = self
@@ -28,9 +28,13 @@ extension App: NSMenuDelegate {
     }
     func menuNeedsUpdate(_ m: NSMenu) {
         let yes = { (k: String) in self.state[k] as? Bool == true }, size = state["size"] as? Double ?? 1, skin = state["skin"] as? String ?? "anime", grow = state["grow"] as? String ?? "little"
+        let toyLabel = skin == "gpt" ? "逗龙棒" : skin == "fish" ? "逗鱼棒" : "逗猫棒"
         for i in m.items {
+            if (i.representedObject as? String) == "PET.toy(!PET.toyNow.on)" {
+                i.title = yes("toy") ? "收起\(toyLabel)" : "拿出\(toyLabel)"
+                continue
+            }
             switch i.title {
-            case "拿出逗猫棒", "收起逗猫棒": i.title = yes("toy") ? "收起逗猫棒" : "拿出逗猫棒"
             case "本次观察 Agent…", "停止观察 Agent":
                 i.title = watch == nil ? "本次观察 Agent…" : "停止观察 Agent"
                 i.state = watch == nil ? .off : .on
@@ -40,10 +44,13 @@ extension App: NSMenuDelegate {
             case "出声": i.state = yes("muted") ? .off : .on
             case "原版": i.state = skin == "anime" ? .on : .off
             case "糖猫玩偶": i.state = skin == "tang" ? .on : .off
+            case "GPT娘": i.state = skin == "gpt" ? .on : .off
+            case "大肥鱼": i.state = skin == "fish" ? .on : .off
             case "小只": i.state = size == 0.75 ? .on : .off
             case "刚好": i.state = size == 1 ? .on : .off
             case "大只": i.state = size == 1.4 ? .on : .off
             case "换到另一块屏幕": i.isHidden = NSScreen.screens.count < 2
+            case "全屏时显示": i.state = hideInFullscreen ? .off : .on
             default: break
             }
         }
@@ -64,6 +71,11 @@ extension App: NSMenuDelegate {
         prompt.addButton(withTitle: "取消")
         prompt.addButton(withTitle: "仅本次允许")
         if prompt.runModal() == .alertSecondButtonReturn { setObservation(true) }
+    }
+    @objc func toggleHideFullscreen() {
+        hideInFullscreen.toggle()
+        UserDefaults.standard.set(hideInFullscreen, forKey: "hideInFullscreen")
+        checkFullscreen()
     }
     @objc func toggle() { hiddenByUser = win.isVisible; if hiddenByUser { win.orderOut(nil) } else { hiddenByFull = false; win.orderFrontRegardless() } }
     @objc func quit() { NSApp.terminate(nil) }

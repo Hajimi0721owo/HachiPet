@@ -26,8 +26,10 @@ def stage(target):
     if target.exists() or target.is_symlink():
         raise SystemExit("Choose a fresh build directory.")
     assets = CODE + [f"voice/{name}.m4a" for name in VOICE]
-    for skin in ("anime", "tang"):
-        poses = POSES + (["sit_blink"] if skin == "anime" else [])
+    for voice_char in ("gpt", "fish"):
+        assets.extend(f"voice/{voice_char}/{name}.m4a" for name in VOICE)
+    for skin in ("anime", "tang", "gpt", "fish"):
+        poses = POSES + (["sit_blink"] if skin != "tang" else [])
         info = f"art/{skin}/art.json"
         cfg = json.loads(checked_file(WEB, info).read_text(encoding="utf-8"))
         if sorted(cfg["images"]) != sorted(poses):

@@ -607,6 +607,8 @@ namespace HachiPet
             menu.Items.Add(new ToolStripSeparator());
             var anime = Command("原版", () => "PET.skin('anime')");
             var tang = Command("糖猫玩偶", () => "PET.skin('tang')");
+            var gpt = Command("GPT娘", () => "PET.skin('gpt')");
+            var fish = Command("大肥鱼", () => "PET.skin('fish')");
             var sound = Command("出声", () => state.muted ? "PET.mute(false)" : "PET.mute(true)");
             menu.Items.Add(new ToolStripSeparator());
             var small = Command("小只", () => "PET.setSize(0.75)");
@@ -618,7 +620,8 @@ namespace HachiPet
             menu.Items.Add("退出", null, delegate { Close(); });
             menu.Opening += delegate
             {
-                toy.Text = state.toy ? "收起逗猫棒" : "拿出逗猫棒";
+                string toyLabel = state.skin == "gpt" ? "逗龙棒" : state.skin == "fish" ? "逗鱼棒" : "逗猫棒";
+                toy.Text = state.toy ? "收起" + toyLabel : "拿出" + toyLabel;
                 observe.Checked = watch != null;
                 observe.Text = watch == null ? "本次观察 Agent…" : "停止观察 Agent";
                 none.Checked = state.grow == "none";
@@ -626,6 +629,8 @@ namespace HachiPet
                 free.Checked = state.grow == "free";
                 anime.Checked = state.skin == "anime";
                 tang.Checked = state.skin == "tang";
+                gpt.Checked = state.skin == "gpt";
+                fish.Checked = state.skin == "fish";
                 sound.Checked = !state.muted;
                 small.Checked = state.size == 0.75;
                 medium.Checked = state.size == 1 || state.size == 0;
