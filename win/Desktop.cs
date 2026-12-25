@@ -33,16 +33,100 @@ namespace HachiPet
             return Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom);
         }
 
-        private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
-        [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
         [DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int length);
         internal const int ExStyle = -20, Transparent = 0x20, NoActivate = 0x08000000;
-        [DllImport("user32.dll")] internal static extern int GetWindowLong(IntPtr hwnd, int index);
-        [DllImport("user32.dll", SetLastError = true)] private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
-        [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
-
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern int GetWindowLong(IntPtr hwnd, int index);
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern int SetWindowLong(IntPtr hwnd, int index, int value);
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+        [DllImport("kernel32.dll", ExactSpelling = true)]
+        private static extern void SetLastError(uint error);
         [DllImport("user32.dll")] internal static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Rect bounds);
+
+        // NOMOVE | NOSIZE | NOZORDER | NOACTIVATE | FRAMECHANGED | NOOWNERZORDER
+        private const uint KeepLayoutAndFocus = 0x01 | 0x02 | 0x04 | 0x10 | 0x20 | 0x200;
+
+        // .NET Framework does not clear the thread error before P/Invoke.
+        // Zero is a valid extended style and a valid previous style on a write.
+        internal static bool TryReadStyle(IntPtr window, out int style)
+        {
+            SetLastError(0);
+            style = GetWindowLong(window, ExStyle);
+            return style != 0 || Marshal.GetLastWin32Error() == 0;
+        }
+
+        private static bool TryWriteStyle(IntPtr window, int style)
+        {
+            SetLastError(0);
+            int previous = SetWindowLong(window, ExStyle, style);
+            if (previous == 0 && Marshal.GetLastWin32Error() != 0) return false;
+            int current;
+            return TryReadStyle(window, out current) && current == style;
+        }
+
+        // Check the root of the hit, not the owner of a popup. The composition
+        // viewport can extend a few scaled pixels below the taskbar (see Arrange).
+        internal static IntPtr BrowserInputRoot(IntPtr hit, uint browserPid, Rectangle area, int margin)
+        {
+            if (browserPid == 0 || hit == IntPtr.Zero || area.Width <= 0 || area.Height <= 0)
+                return IntPtr.Zero;
+            const uint Root = 2; // GA_ROOT
+            IntPtr root = GetAncestor(hit, Root);
+            uint pid;
+            if (root == IntPtr.Zero || GetWindowThreadProcessId(root, out pid) == 0 ||
+                pid != browserPid || !IsWindowVisible(root)) return IntPtr.Zero;
+
+            Rect rect;
+            if (!GetWindowRect(root, out rect) || rect.Right <= rect.Left || rect.Bottom <= rect.Top ||
+                Math.Abs((long)rect.Left - area.Left) > margin || Math.Abs((long)rect.Top - area.Top) > margin ||
+                Math.Abs((long)rect.Right - area.Right) > margin || Math.Abs((long)rect.Bottom - area.Bottom) > margin)
+                return IntPtr.Zero;
+
+            var name = new System.Text.StringBuilder(128);
+            if (GetClassName(root, name, name.Capacity) == 0) return IntPtr.Zero;
+            string role = name.ToString();
+            return role == "Chrome_WidgetWin_1" || role == "Chrome_WidgetWin_0" ? root : IntPtr.Zero;
+        }
+
+        // Called only after the same root intercepted separated blank points.
+        // Revalidate before the write in case WebView2 replaced its input window.
+        internal static bool TryMakeWebViewClickThrough(IntPtr window, uint browserPid, Rectangle area, int margin)
+        {
+            int style;
+            if (window == IntPtr.Zero || !TryReadStyle(window, out style) ||
+                BrowserInputRoot(window, browserPid, area, margin) != window) return false;
+            if ((style & Transparent) == 0 && !TryWriteStyle(window, style | Transparent)) return false;
+
+            // Also retry notification if an earlier write succeeded but its frame refresh failed.
+            const uint AsyncWindowPos = 0x4000;
+            if (!SetWindowPos(window, IntPtr.Zero, 0, 0, 0, 0, KeepLayoutAndFocus | AsyncWindowPos))
+                return false;
+            int current;
+            return TryReadStyle(window, out current) && (current & Transparent) != 0;
+        }
+
+        internal static void ResetLayer(IntPtr window, bool display)
+        {
+            const int Layered = 0x80000;
+            int style;
+            if (!TryReadStyle(window, out style)) throw new Win32Exception();
+            style |= NoActivate | Layered;
+            style = display ? style | Transparent : style & ~Transparent;
+            if (!TryWriteStyle(window, style) ||
+                !SetLayeredWindowAttributes(window, 0, display ? (byte)255 : (byte)1, 2) ||
+                !SetWindowPos(window, IntPtr.Zero, 0, 0, 0, 0, KeepLayoutAndFocus))
+                throw new Win32Exception();
+        }
+
+#if SELFTEST
+        // Keep the diagnostic sweep broad so new or unexpected WebView windows fail the grid.
+        private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
 
         private static bool OwnedBy(IntPtr hwnd, uint pid)
         {
@@ -72,35 +156,7 @@ namespace HachiPet
                 return true;
             }, IntPtr.Zero);
         }
-
-        // WebView2 runs its input window in a separate browser process as a full
-        // work-area top-level window. Without WS_EX_TRANSPARENT it swallows every
-        // click before it reaches desktop icons or the windows below; input is
-        // forwarded through MouseWindow instead.
-        internal static void MakeWebViewClickThrough(uint browserPid)
-        {
-            VisitBrowserWindows(browserPid, delegate(IntPtr hwnd, string name)
-            {
-                int ex = GetWindowLong(hwnd, ExStyle);
-                if ((ex & Transparent) != 0 || !OwnedBy(hwnd, browserPid)) return;
-                SetWindowLong(hwnd, ExStyle, ex | Transparent);
-                SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
-                    0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020); // NOSIZE|NOMOVE|NOZORDER|NOACTIVATE|FRAMECHANGED
-            });
-        }
-
-        internal static void ResetLayer(IntPtr window, bool display)
-        {
-            const int Layered = 0x80000;
-            const uint KeepLayoutAndFocus = 0x01 | 0x02 | 0x04 | 0x10 | 0x20 | 0x200;
-            int style = GetWindowLong(window, ExStyle) | NoActivate | Layered;
-            style = display ? style | Transparent : style & ~Transparent;
-            SetWindowLong(window, ExStyle, style);
-            if (GetWindowLong(window, ExStyle) != style ||
-                !SetLayeredWindowAttributes(window, 0, display ? (byte)255 : (byte)1, 2) ||
-                !SetWindowPos(window, IntPtr.Zero, 0, 0, 0, 0, KeepLayoutAndFocus))
-                throw new System.ComponentModel.Win32Exception();
-        }
+#endif
     }
 
     // Only the initial vtable entries used here, in dcomp.h order. The WebView

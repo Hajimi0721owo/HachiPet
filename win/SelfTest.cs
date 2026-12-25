@@ -18,6 +18,17 @@ namespace HachiPet
             File.AppendAllText(Path.Combine(shots, "selftest.txt"), line + Environment.NewLine);
         }
 
+        partial void RoutingLog(string action, string layer)
+        {
+            if (shots == null) return;
+            try
+            {
+                File.AppendAllText(Path.Combine(shots, "routing.log"), action + " layer=" + layer + Environment.NewLine);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
         private void Check(string title, bool ok)
         {
             Log((ok ? "PASS " : "FAIL ") + title);
@@ -45,7 +56,8 @@ namespace HachiPet
             {
                 sameProcess = (pid == GetCurrentProcessId()).ToString();
                 Desktop.GetClassName(hit, cls, cls.Capacity);
-                style = "0x" + Desktop.GetWindowLong(hit, Desktop.ExStyle).ToString("X8");
+                int flags;
+                if (Desktop.TryReadStyle(hit, out flags)) style = "0x" + flags.ToString("X8");
                 try
                 {
                     using (var process = Process.GetProcessById((int)pid))
@@ -208,11 +220,25 @@ namespace HachiPet
                 WindowRect rect;
                 string size = GetWindowRect(hwnd, out rect)
                     ? (rect.Right - rect.Left) + "x" + (rect.Bottom - rect.Top) : "unavailable";
-                int style = Desktop.GetWindowLong(hwnd, Desktop.ExStyle);
-                details.AppendFormat(" [{0} {1} WS_EX_TRANSPARENT={2}]", name, size,
-                    (style & Desktop.Transparent) != 0);
+                int style;
+                string transparent = Desktop.TryReadStyle(hwnd, out style)
+                    ? ((style & Desktop.Transparent) != 0).ToString() : "unavailable";
+                details.AppendFormat(" [{0} {1} WS_EX_TRANSPARENT={2}]", name, size, transparent);
             });
             Log(phase + " browser: Chrome_* count=" + (enumerated ? count.ToString() : "unavailable") + details);
+        }
+
+        // Count every same-process hit here, even a single point or an unknown window class.
+        private string BlockingLayer(Point point, uint browserPid)
+        {
+            return BlockingLayer(point, browserPid, Desktop.WindowFromPoint(point));
+        }
+
+        private string BlockingLayer(Point point, uint browserPid, IntPtr hit)
+        {
+            Blockage own = ProbeOwnLayers(point, hit);
+            if (own != null) return own.Layer;
+            return Desktop.IsBrowserWindow(hit, browserPid) ? "browser" : null;
         }
 
         private void CheckRoutingGrid(string phase)
@@ -318,7 +344,7 @@ namespace HachiPet
                 new[] { (center.X + 6) / scale, (center.Y - 4) / scale, 6 / scale, 8 / scale }
             };
             routingGuard.Stop();
-            previouslyBlocked = false;
+            previousBlock = null;
             testingRouting = true;
             mouse.SetHits(sample);
             if (BlockingLayer(gap, BrowserPid) != null || Desktop.WindowFromPoint(hit) != mouse.Handle || routingRepairs != 0)
@@ -333,10 +359,11 @@ namespace HachiPet
             if (closing) return;
             testingRouting = false;
             Log("Routing repair: elapsed=" + elapsed.ElapsedMilliseconds + " ms, count=" + routingRepairs);
+            int displayStyle, mouseStyle;
             Check("连续两次拦截后重设穿透并恢复分区命中", routingRepairs == 1 &&
                 elapsed.ElapsedMilliseconds >= 900 && Visible && mouse.Visible &&
-                (Desktop.GetWindowLong(Handle, Desktop.ExStyle) & Desktop.Transparent) != 0 &&
-                (Desktop.GetWindowLong(mouse.Handle, Desktop.ExStyle) & Desktop.Transparent) == 0 &&
+                Desktop.TryReadStyle(Handle, out displayStyle) && (displayStyle & Desktop.Transparent) != 0 &&
+                Desktop.TryReadStyle(mouse.Handle, out mouseStyle) && (mouseStyle & Desktop.Transparent) == 0 &&
                 BlockingLayer(gap, BrowserPid) == null && Desktop.WindowFromPoint(hit) == mouse.Handle);
             mouse.SetHits(normal);
             await web.ExecuteScriptAsync("PET.manual(false)");
@@ -354,7 +381,9 @@ namespace HachiPet
             if (root == IntPtr.Zero || Desktop.GetWindowThreadProcessId(hit, out pid) == 0 ||
                 Desktop.GetWindowThreadProcessId(root, out rootPid) == 0) return false;
             uint self = GetCurrentProcessId();
-            return pid != self && rootPid != self && (Desktop.GetWindowLong(root, Desktop.ExStyle) & Topmost) != 0;
+            int style;
+            return pid != self && rootPid != self && Desktop.TryReadStyle(root, out style) &&
+                (style & Topmost) != 0;
         }
 
         private bool TestPointFree(Point point, uint browserPid)

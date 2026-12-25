@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -38,7 +39,8 @@ namespace HachiPet
         private readonly Timer pointer = new Timer { Interval = 16 };
         private readonly Timer agents = new Timer { Interval = 2000 };
         private readonly Timer routingGuard = new Timer { Interval = 500 };
-        private bool previouslyBlocked;
+        private Blockage previousBlock;
+        private bool repairAttempted;
         private int routingRepairs;
         private AgentWatch watch;
         private readonly Timer idleTimer = new Timer { Interval = 400 };
@@ -259,7 +261,7 @@ namespace HachiPet
                         a.Response = environment.CreateWebResourceResponse(null, 403, "Blocked", "");
                 };
                 web.WebMessageReceived += Receive;
-                web.NavigationCompleted += delegate { Desktop.MakeWebViewClickThrough(BrowserPid); };
+                web.NavigationCompleted += delegate { CheckBrowserAfterLayout(); };
                 web.Navigate(Page);
             }
             catch (WebView2RuntimeNotFoundException) { Fail("未找到 Microsoft Edge WebView2 Runtime。"); }
@@ -279,110 +281,164 @@ namespace HachiPet
             }
         }
 
-        private string BlockingLayer(Point point, uint browserPid)
+        private sealed class Blockage
         {
-            return BlockingLayer(point, browserPid, Desktop.WindowFromPoint(point));
+            internal readonly IntPtr Window;
+            internal readonly string Layer;
+            internal readonly uint BrowserPid;
+
+            internal Blockage(IntPtr window, string layer, uint browserPid = 0)
+            {
+                Window = window;
+                Layer = layer;
+                BrowserPid = browserPid;
+            }
+
+            internal bool Matches(Blockage other)
+            {
+                return other != null && Window == other.Window && Layer == other.Layer &&
+                    BrowserPid == other.BrowserPid;
+            }
         }
 
-        private string BlockingLayer(Point point, uint browserPid, IntPtr hit)
+        private int BrowserMargin
         {
-            if (hit == Handle) return "display";
-            if (Desktop.IsBrowserWindow(hit, browserPid)) return "browser";
+            get { return (int)Math.Ceiling(12 * Math.Max(1.0, scale)); }
+        }
+
+        private Blockage ProbeOwnLayers(Point point, IntPtr hit)
+        {
+            if (hit == Handle) return new Blockage(hit, "display");
             if (mouse != null && mouse.IsHandleCreated && hit == mouse.Handle && !mouse.Accepts(point))
-                return "mouse";
+                return new Blockage(hit, "mouse");
             return null;
         }
 
-        private bool FindBlockedPoint(uint browserPid, out Point point, out string layer)
+        private Blockage FindBlockage()
         {
-            // Only probe the host layers and this WebView’s browser process.
-            point = new Point(Left + Width / 2, Top + Height / 2);
-            layer = BlockingLayer(point, browserPid);
-            if (layer != null) return true;
-            point = new Point(Left + 8, Top + 8);
-            layer = BlockingLayer(point, browserPid);
-            if (layer != null) return true;
-            if (mouse != null && mouse.Dragging) return false;
-            point = Cursor.Position;
-            layer = BlockingLayer(point, browserPid);
-            return layer != null;
+            Rectangle area = Bounds;
+            if (area.Width < 8 || area.Height < 8) return null;
+            uint browserPid = BrowserPid;
+            int insetX = area.Width / 8;
+            int insetY = area.Height / 8;
+            var points = new[] {
+                new Point(area.Left + area.Width / 2, area.Top + area.Height / 2),
+                new Point(area.Left + insetX, area.Top + insetY),
+                new Point(area.Right - insetX, area.Bottom - insetY),
+                new Point(area.Right - insetX, area.Top + insetY),
+                new Point(area.Left + insetX, area.Bottom - insetY)
+            };
+
+            // A lost native region can block just one small gap. A browser host
+            // must intercept two separated blank points in the same pass.
+            HashSet<IntPtr> roots = null;
+            foreach (Point point in points)
+            {
+                IntPtr hit = Desktop.WindowFromPoint(point);
+                Blockage own = ProbeOwnLayers(point, hit);
+                if (own != null) return own;
+                if (mouse != null && mouse.Accepts(point)) continue;
+                IntPtr root = Desktop.BrowserInputRoot(hit, browserPid, area, BrowserMargin);
+                if (root == IntPtr.Zero) continue;
+                if (roots == null) roots = new HashSet<IntPtr>();
+                if (!roots.Add(root)) return new Blockage(root, "browser", browserPid);
+            }
+
+            // The pointer may be over a legitimate browser popup. Only check
+            // our own mouse and display windows here, never a browser window.
+            if (mouse == null || mouse.Dragging) return null;
+            Point pointer = Cursor.Position;
+            return ProbeOwnLayers(pointer, Desktop.WindowFromPoint(pointer));
         }
 
-        private void RoutingLog(string action, Point point, string layer)
+        private void RepairBrowser(Blockage block)
         {
-            string line = DateTimeOffset.Now.ToString("o") + " " + action + " point=" + point + " layer=" + layer;
-            try
-            {
-                string root = shots ?? AppDomain.CurrentDomain.BaseDirectory;
-                File.AppendAllText(Path.Combine(root, "routing.log"), line + Environment.NewLine);
-            }
-            catch (IOException) { System.Diagnostics.Debug.WriteLine(line); }
-            catch (UnauthorizedAccessException) { System.Diagnostics.Debug.WriteLine(line); }
+            if (block.BrowserPid != BrowserPid) return;
+            if (!Desktop.TryMakeWebViewClickThrough(block.Window, block.BrowserPid, Bounds, BrowserMargin))
+                RoutingLog("style-failed", block.Layer);
         }
+
+        private void CheckBrowserAfterLayout()
+        {
+            if (closing || !Visible || web == null) return;
+            Blockage block = FindBlockage();
+            if (block != null && block.Layer == "browser") RepairBrowser(block);
+        }
+
+        // No implementation or calls are emitted in the normal build.
+        partial void RoutingLog(string action, string layer);
 
         private void HideLayers()
         {
-            previouslyBlocked = false;
+            previousBlock = null;
             if (mouse != null) mouse.Present(false);
             Hide();
         }
 
         private void CheckRouting()
         {
-            Point point;
-            string layer;
-            if (closing) return;
-            uint browserPid = BrowserPid;
-            if (!Visible || !FindBlockedPoint(browserPid, out point, out layer))
+            if (closing || !Visible) return;
+            Blockage block = FindBlockage();
+            if (block == null)
             {
-                // Navigation can finish before the input window exists. Also cover
-                // replacements that do not overlap any of the three sample points.
-                Desktop.MakeWebViewClickThrough(browserPid);
-                previouslyBlocked = false;
+                previousBlock = null;
                 return;
             }
-            if (!previouslyBlocked)
+            if (!block.Matches(previousBlock))
             {
-                previouslyBlocked = true;
-                RoutingLog("first", point, layer);
+                previousBlock = block;
+                repairAttempted = false;
+                RoutingLog("first", block.Layer);
+                if (block.Layer == "browser") RepairBrowser(block);
                 return;
             }
 
-            RoutingLog("repair", point, layer);
-            HideLayers();
+            // Allow the other GUI thread a full timer interval to process
+            // FRAMECHANGED. A different window starts a fresh observation.
+            if (repairAttempted)
+            {
+                HideLayers();
+                RoutingLog("exit", block.Layer);
+                exitCode = 4;
+                Close();
+                return;
+            }
+
+            RoutingLog("repair", block.Layer);
             routingRepairs++;
-            try
+            if (block.Layer == "browser")
             {
-                Desktop.ResetLayer(Handle, true);
-                if (mouse != null)
+                RepairBrowser(block);
+            }
+            else
+            {
+                try
                 {
-                    mouse.CancelDrag();
-                    Desktop.ResetLayer(mouse.Handle, false);
-                    mouse.SetHits(mouse.LastHits);
+                    HideLayers();
+                    Desktop.ResetLayer(Handle, true);
+                    if (mouse != null)
+                    {
+                        mouse.CancelDrag();
+                        Desktop.ResetLayer(mouse.Handle, false);
+                        mouse.SetHits(mouse.LastHits);
+                    }
+                    Show();
+                    if (ready && mouse != null) mouse.Present(true);
                 }
-                Show();
-                if (ready && mouse != null) mouse.Present(true);
-                browserPid = BrowserPid;
-                Desktop.MakeWebViewClickThrough(browserPid);
-                string hit = BlockingLayer(point, browserPid);
-                if (hit == null && !FindBlockedPoint(browserPid, out point, out hit)) return;
-                layer = hit;
+                catch (Exception ex)
+                {
+                    Fail("重设桌宠窗口失败 " + ex.Message);
+                    return;
+                }
             }
-            catch (Exception ex)
-            {
-                Fail("重设桌宠窗口失败 " + ex.Message);
-                return;
-            }
-
-            HideLayers();
-            RoutingLog("exit", point, layer);
-            exitCode = 4;
-            Close();
+            previousBlock = block;
+            repairAttempted = true;
         }
 
         private void Arrange()
         {
             if (closing || mouse == null) return;
+            previousBlock = null;
             Bounds = Desktop.WorkArea();
             scale = Desktop.GetDpiForWindow(Handle) / 96.0;
             controller.RasterizationScale = scale;
@@ -396,7 +452,7 @@ namespace HachiPet
             controller.NotifyParentWindowPositionChanged();
             mouse.LayoutFor(Bounds, scale);
             lastPointer = null;
-            Desktop.MakeWebViewClickThrough(BrowserPid);
+            CheckBrowserAfterLayout();
         }
 
         protected override void WndProc(ref Message m)
@@ -436,7 +492,7 @@ namespace HachiPet
         private void BeginSession()
         {
             if (closing) return;
-            Desktop.MakeWebViewClickThrough(BrowserPid);
+            CheckBrowserAfterLayout();
             mouse.Owner = this;
             mouse.Present(true);
 #if SELFTEST
@@ -520,15 +576,17 @@ namespace HachiPet
             mouse.CancelDrag();
             if (Visible)
             {
+                routingGuard.Stop();
                 HideLayers();
                 controller.IsVisible = false;
             }
             else
             {
                 Show();
-                Arrange();
                 controller.IsVisible = true;
+                Arrange();
                 mouse.Present(true);
+                routingGuard.Start();
             }
             RefreshPointer();
         }
