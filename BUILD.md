@@ -42,6 +42,7 @@ win\build\app\HachiPet.exe
 node tools/test_body.mjs
 node tools/test_grow.mjs
 node tools/test_brain.mjs
+node tools/test_sound.mjs
 ```
 
 Mac 解析器测试在 build 里创建合成日志。图形自测使用独立测试应用、透明窗口和一次性网页存储，自动静音，只向自身窗口发送模拟事件并截取自身画面。测试包括两套皮肤下拖收起、切换和语音解码。

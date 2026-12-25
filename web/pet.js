@@ -2,7 +2,7 @@ import { GL } from './gl.js';
 import { Body } from './body.js';
 import { Brain, METER, GROWS, clock } from './brain.js';
 import { Toy } from './toy.js';
-import { sound } from './sound.js';
+import { sound, createSpeakingBrain } from './sound.js';
 import { ui } from './ui.js';
 import { noodleMesh, sitRows, shadowRows, shadowCanvas, zCanvas, zRows } from './draw.js';
 import { SKINS, loadSkin, dropSkin } from './skins.js';
@@ -16,8 +16,9 @@ const store = { raw: k => { try { return localStorage.getItem(k); } catch { retu
 let cfg = await loadSkin(gl, store.raw('skin')).catch(() => loadSkin(gl, SKINS[0]));
 let size = store.get('size') || 1, best = store.get('best'), sS, sN, body, toy, W, H;
 let time = 0, happy = 0, blink = 3, tagT = 0, rec = 0, press = null, mouse = { x: -999, y: -999 }, see = false, touchT = 0, near = false;
-const brain = new Brain({ say: (n, o) => sound.say(n, o), bubble: (...a) => ui.bubble(...a) });
-sound.on = !store.get('muted'); brain.grow = GROWS.includes(store.raw('grow')) ? store.raw('grow') : store.get('alone') ? 'none' : 'little';     // alone 是 0.2 的"不跟着变长"
+const brain = createSpeakingBrain(Brain, (...args) => ui.bubble(...args));
+sound.on = store.raw('muted') === '0';
+brain.grow = GROWS.includes(store.raw('grow')) ? store.raw('grow') : store.get('alone') ? 'none' : 'little';     // alone 是 0.2 的"不跟着变长"
 
 function build() {
   const old = body, on = toy?.on; W = innerWidth; H = innerHeight; const n = cfg.noodle, s = cfg.sit;
@@ -68,7 +69,14 @@ addEventListener('mousemove', e => {
 });
 const up = e => {
   if (!press) return;
-  if (!press.moved && body.mode === 'sit') { happy = 1.6; body.poke(); sound.hop(); if (!press.slept) sound.say('poke_a', { gap: 12 }); }
+  if (!press.moved && body.mode === 'sit') {
+    happy = 1.6;
+    body.poke();
+    if (e.type === 'mouseup') {
+      sound.hop();
+      if (!press.slept) sound.poked();
+    }
+  }
   // 按下时在工作才允许下拖收起。用松手时的总位移判断，上拎和横移仍是普通拖拽。
   if (press.tall) {
     const down = e.type === 'mouseup' && e.clientY - press.y > Math.max(5, Math.abs(e.clientX - press.x));
@@ -76,7 +84,11 @@ const up = e => {
   }
   press = null; body.release(); document.body.classList.remove('grabbing'); wake();
 };
-addEventListener('mouseup', up); addEventListener('blur', up);
+addEventListener('mouseup', up);
+addEventListener('blur', e => {
+  sound.cancelInteraction();
+  up(e);
+});
 addEventListener('contextmenu', e => { e.preventDefault(); if (hit(e.clientX, e.clientY)) { state(); post({ type: 'menu' }); } });
 
 // ---- 一帧 ----
@@ -91,7 +103,7 @@ function sim(dt) {
   for (const e of body.events.splice(0)) {
     if (e === 'sit') happy = Math.max(happy, .5);
     if (!loud) continue;
-    if (e === 'sit') sound.boing(); else if (e === 'pop') { sound.pop(); sound.say(['pop_a', 'pop_b'], { gap: 9 }); }
+    if (e === 'sit') sound.boing(); else if (e === 'pop') { sound.pop(); sound.lifted(); }
     else if (e === 'stand') sound.pop(); else if (e === 'zip') sound.zip(); else if (e === 'hop') sound.hop();
   }
 }
@@ -117,7 +129,7 @@ function label(dt) {
   const G = body.grow, held = body.mode === 'held', m = (ratio() + (G?.spare ?? 0) / body.dim.nat) * METER;
   if (held) {
     if (m > best + .005) { best = m; store.set('best', best); rec = 1.2; } tagT = 1.1;
-    if (ratio() > 2.05) sound.say('panic_a', { own: 14 });
+    if (ratio() > 2.05) sound.pulled();
   }
   const hang = G?.track.hanging(G.L), side = hang ? G.track.dir : body.H.x > W - 330 ? -1 : 1, x = body.H.x + side * cfg.noodle.headW * sN * .72;
   const y = Math.min(H - 60, Math.max(8, hang ? body.H.y + body.dim.head * .4 : body.H.y - body.dim.head * .75));
@@ -141,11 +153,19 @@ function tick(now) {
   frame(Math.min(.25, Math.max(.001, (now - prev) / 1000))); prev = now;
   if (calm()) timer = setTimeout(() => tick(performance.now()), brain.asleep ? 160 : 120); else raf = requestAnimationFrame(tick);   // 慢的时候不用 rAF：它会让屏幕时钟按 120 赫兹一直走
 }
-addEventListener('visibilitychange', () => { if (!document.hidden) { prev = performance.now(); wake(); } });
+addEventListener('pagehide', () => sound.silence());
+addEventListener('visibilitychange', () => {
+  if (document.hidden) sound.silence();
+  else {
+    prev = performance.now();
+    wake();
+  }
+});
 function wake() { if (manual || raf || document.hidden) return; clearTimeout(timer); raf = requestAnimationFrame(tick); }
 raf = requestAnimationFrame(tick);
 let swap = 0;
 async function skin(v) {
+  sound.cancelInteraction();
   const n = ++swap, c = await loadSkin(gl, v); if (n !== swap) return dropSkin(gl, c);       // 连点两下只认最后一次
   const old = cfg; cfg = c; store.set('skin', c.skin); build(); state(); wake(); dropSkin(gl, old);
 }

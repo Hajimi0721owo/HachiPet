@@ -6,7 +6,7 @@
 
 - **macOS（Apple 芯片，macOS 13+）**：需 Swift 与命令行工具。确认没有同名旧进程在运行、且 `build/app/哈基米桌宠.app` 未被占用后，执行 `sh mac/build.sh` 生成完整应用，再按用户意愿执行 `open "build/app/哈基米桌宠.app"`。
 - **Windows x64 预览**：需 .NET Framework 4.8 64 位编译器、Python 3.9+ 和 Edge WebView2 Runtime。按 [BUILD.md](BUILD.md) 准备 `win\obj\webview2.nupkg` 并核验 SHA-256 后运行 `win\build.cmd`，保留输出目录中的 exe、DLL、`web` 和声明文件。
-- **自测**：有 Node.js 22 时可运行 `node tools/test_body.mjs`、`node tools/test_grow.mjs`、`node tools/test_brain.mjs`；Mac 可运行 `sh tools/test_agents.sh` 与 `sh mac/build.sh --test`。交叉编译结果与真机图形实测须分开汇报，未真机验证的项明确标明。
+- **自测**：有 Node.js 22 时可运行 `node tools/test_body.mjs`、`node tools/test_grow.mjs`、`node tools/test_brain.mjs`、`node tools/test_sound.mjs`；Mac 可运行 `sh tools/test_agents.sh` 与 `sh mac/build.sh --test`。交叉编译结果与真机图形实测须分开汇报，未真机验证的项明确标明。
 
 ## 定制与代码维护
 
