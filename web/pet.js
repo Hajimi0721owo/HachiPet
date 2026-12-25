@@ -26,7 +26,7 @@ function build() {
   if (old && Math.abs(old.F.x - old.wall()) > 24) body.F.x = old.F.x; else if (old) { body.w = W; body.F.x = body.wall(old.F.x / old.w * W); } body.setWorld(W, H - 6);   // 换分辨率后，靠墙的还靠墙
   toy = new Toy(cfg.toy, 118 * size / (cfg.toy.foot - cfg.toy.ring)); if (on) toy.show(mouse.x, mouse.y);
 }
-addEventListener('resize', build); build();
+window.addEventListener('resize', build); build();
 const paw = () => (cfg.reach.pit - cfg.reach.top) * sN;
 const state = () => post({ type: 'state', muted: !sound.on, follow: brain.grow !== 'none', grow: brain.grow, toy: toy.on, asleep: brain.asleep, skin: cfg.skin, size });
 
@@ -51,13 +51,13 @@ function report() {
 }
 
 // ---- 鼠标 ----
-addEventListener('mousedown', e => {
+window.addEventListener('mousedown', e => {
   if (e.button || !hit(e.clientX, e.clientY)) return;
   sound.init(); touchT = 4; press = { x: e.clientX, y: e.clientY, moved: false, slept: brain.asleep, tall: !!body.grow && !body.grow.back }; brain.wake(true);
   if (!press.tall) body.grab(e.clientX, e.clientY);                             // 长着的时候：点一下是收起来，按住拖才是拎
   document.body.classList.add('grabbing'); wake();
 });
-addEventListener('mousemove', e => {
+window.addEventListener('mousemove', e => {
   mouse = { x: e.clientX, y: e.clientY }; document.body.classList.toggle('hover', hit(mouse.x, mouse.y)); if (toy.on) wake();
   if (!press) return;
   if (!press.moved && Math.hypot(mouse.x - press.x, mouse.y - press.y) > 5) {
@@ -76,8 +76,8 @@ const up = e => {
   }
   press = null; body.release(); document.body.classList.remove('grabbing'); wake();
 };
-addEventListener('mouseup', up); addEventListener('blur', up);
-addEventListener('contextmenu', e => { e.preventDefault(); if (hit(e.clientX, e.clientY)) { state(); post({ type: 'menu' }); } });
+window.addEventListener('mouseup', up); window.addEventListener('blur', up);
+window.addEventListener('contextmenu', e => { e.preventDefault(); if (hit(e.clientX, e.clientY)) { state(); post({ type: 'menu' }); } });
 
 // ---- 一帧 ----
 const ratio = () => body.size / body.dim.nat;
@@ -141,7 +141,7 @@ function tick(now) {
   frame(Math.min(.25, Math.max(.001, (now - prev) / 1000))); prev = now;
   if (calm()) timer = setTimeout(() => tick(performance.now()), brain.asleep ? 160 : 120); else raf = requestAnimationFrame(tick);   // 慢的时候不用 rAF：它会让屏幕时钟按 120 赫兹一直走
 }
-addEventListener('visibilitychange', () => { if (!document.hidden) { prev = performance.now(); wake(); } });
+window.addEventListener('visibilitychange', () => { if (!document.hidden) { prev = performance.now(); wake(); } });
 function wake() { if (manual || raf || document.hidden) return; clearTimeout(timer); raf = requestAnimationFrame(tick); }
 raf = requestAnimationFrame(tick);
 let swap = 0;
