@@ -34,12 +34,19 @@ export class Brain {
     const next = new Map();
     for (const a of list) {
       next.set(a.id, a); const o = this.runs.get(a.id);
-      if (!o?.working || a.working) continue;
+      // Antigravity can go quiet mid-turn. Null retains the original timer
+      // without counting it as active or treating silence as a completion.
+      const pending = o?.who === 'Antigravity' && o.working === null;
+      if (a.working !== false || (!o?.working && !pending)) continue;
       const dur = now - o.start; if (dur < STAND) continue;
       this.grown = Math.max(STAND, this.grown * CUT);                 // 有人收工：缩一截
       const b = this.batch ??= { n: 0, dur: 0, who: a.who, from: now }; b.n++; b.at = now; if (dur > b.dur) { b.dur = dur; b.who = a.who; }
     }
     this.runs = next; this.now = now;
+    this.sampledAt = now;
+    if (list.some(a => a.who === 'Antigravity' && a.working === null) && !this.working().length) {
+      this.crew = 'Antigravity 暂无新状态';
+    }
   }
   // 外壳说的：键鼠静了几秒，是不是在放视频 / 演示。没收到过（旧外壳）就当一直有人在
   user(still, watching = false) { const was = this.away; this.told = true; this.still = still; this.watching = watching; if (was && !this.away) this.caught_ = true; }
@@ -48,7 +55,16 @@ export class Brain {
   get loose() { return this.demoT >= 0 || (this.grow === 'free' && !this.watching) || (this.grow === 'little' && this.away); }
   working() { return [...this.runs.values()].filter(a => a.working); }
   // 有人在干活的话，干得最久的那个干了多少秒（牌子上写的）
-  get live() { const w = this.working(); return w.length ? this.now - Math.min(...w.map(a => a.start)) : null; }
+  get live() {
+    const active = this.working();
+    if (!active.length) return null;
+    // Antigravity has no transcript to recheck. Do not cross 45s by advancing
+    // a stale snapshot locally while the next native poll may already contain Stop.
+    return Math.max(...active.map(run => {
+      const sampled = this.sampledAt - run.start;
+      return run.who === 'Antigravity' && sampled < STAND ? sampled : this.now - run.start;
+    }));
+  }
   get clock() { return this.demoT >= 0 ? this.secs : this.live ?? this.last ?? 0; }
   // 长度的钟：该站着就有数，null = 该坐着
   get secs() { return this.demoT >= 0 ? 45 + 5355 * Math.min(1, this.demoT / DEMO) ** 2.3 : this.last === null ? null : this.grown; }

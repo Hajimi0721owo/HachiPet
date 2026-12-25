@@ -113,16 +113,21 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
 
     func js(_ s: String) { web.evaluateJavaScript(s) }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        watch?.ant?.close()
+    }
+
     func setObservation(_ enabled: Bool) {
         guard !testing, enabled != (watch != nil) else { return }
         if enabled {
-            let active = AgentWatch()
+            let active = AgentWatch(ant: AntigravityInput())
             idleTold = (0, 0)
             watch = active
             let serial = queue
             queue.async { active.listen(serial) }
             refresh()
         } else if let active = watch {
+            active.ant?.close()
             watch = nil
             lastState = ""
             queue.async { active.stop() }
@@ -150,7 +155,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
                 self.scanning = false
                 guard active === self.watch else { return }
                 let now = ProcessInfo.processInfo.systemUptime
-                if self.lastState == state && now - self.lastSent < 30 { return }
+                // Antigravity waits for a fresh active sample at the 45-second boundary.
+                if self.lastState == state && now - self.lastSent < 30 && !state.contains("Antigravity") { return }
                 self.lastState = state
                 self.lastSent = now
                 self.js("PET.agents(\(state))")

@@ -53,9 +53,11 @@ extension App: NSMenuDelegate {
         guard action == "observe" else { js(action); return }
         if watch != nil { setObservation(false); return }
         let prompt = NSAlert()
-        prompt.messageText = "本次允许观察 Claude Code 和 Codex 吗？"
+        prompt.messageText = "本次允许观察 Claude Code、Codex 和 Antigravity 吗？"
         prompt.informativeText = """
         桌宠会读取本机 ~/.claude/projects 与 ~/.codex/sessions 中近期的会话日志，在内存里判断开工和收工。日志可能包含对话和工具输出，也会检查 Claude 消息的开头。不会上传或另存日志。
+
+        若你已为 Antigravity 配好可选钩子，本次也接收匿名开工和结束信号。钩子会在内存里处理可能含提示词的输入。为识别中断，会核对发起调用的 agy 进程是否退出。不查命令行，不改配置，不读 Antigravity 会话文件。
 
         同时会查看键鼠空闲时间和系统电源断言。选「停止观察 Agent」或退出即可停止。躲起来或不变长仍会观察。
         """

@@ -46,4 +46,47 @@ S = mk(); S.b.agents([{ id: 'a', who: 'Codex', start: 0, working: true }], 500);
 }
 S = mk(); S.b.demo(); for (let i = 0; i < 180; i++) S.b.step(.1, S.f, S.toy, 9); ok('快进演示走得完、会报信', S.f.stands === 1 && S.f.mode === 'sit' && S.log.at(-1)?.[0] === '说', S.log.join(' '));
 
+// Antigravity 到达 45 秒时需要下一次原生采样确认。短活、失败或退出由外壳静默移除。
+{
+  const sample = mk();
+  const run = { id: 'ant', who: 'Antigravity', start: 1000, working: true };
+  const advance = seconds => {
+    for (let index = 0; index < seconds * 10; index++) {
+      sample.b.step(.1, sample.f, sample.toy, 100);
+    }
+  };
+  sample.b.agents([run], 1044);
+  advance(2);
+  sample.b.agents([], 1046);
+  advance(10);
+  ok('Antigravity 44.5 秒已结束，46 秒轮询前不误站、不报信', sample.f.stands === 0 && sample.log.length === 0);
+  sample.b.agents([{ ...run, start: 1100 }], 1146);
+  advance(1);
+  ok('Antigravity 收到满 45 秒的活跃状态才站', sample.f.stands === 1);
+  sample.b.agents([], 1300);
+  advance(10);
+  ok('Antigravity 长任务撤下不报成功', sample.f.mode === 'sit' && sample.log.length === 0);
+}
+
+{
+  const { b, f, log, toy } = mk();
+  const turn = { id: 'quiet', who: 'Antigravity', start: 1000, working: true };
+  const tick = seconds => {
+    for (let step = 0; step < seconds * 10; step++) b.step(.1, f, toy, 100);
+  };
+  b.agents([turn], 1001);
+  b.agents([{ ...turn, working: null }], 1014);
+  tick(60);
+  ok('安静不等于收工，也不会事后假开工', f.stands === 0 && log.length === 0 && !b.working().length);
+  b.agents([turn], 1080);
+  tick(2);
+  ok('重新确认活跃后恢复原长任务', f.stands === 1 && b.live > 80);
+  b.agents([{ ...turn, working: null }], 1093);
+  tick(9);
+  ok('工作中信号中断，静默坐下', f.mode === 'sit' && log.length === 0 && !b.working().length);
+  b.agents([{ ...turn, working: false }], 1105);
+  tick(9);
+  ok('安静后有明确的正常结束才报信', log.filter(item => item[0] === '泡').length === 1);
+}
+
 process.exit(bad ? 1 : 0);

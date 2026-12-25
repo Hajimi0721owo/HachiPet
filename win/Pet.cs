@@ -519,13 +519,15 @@ namespace HachiPet
                 web.ExecuteScriptAsync("PET.stopAgents();PET.user(0,false)");
                 return;
             }
-            const string note = "本次允许观察 Claude Code 和 Codex 吗？\n\n"
+            const string note = "本次允许观察 Claude Code、Codex 和 Antigravity 吗？\n\n"
                 + "将读取用户目录中 .claude/projects 和 .codex/sessions 下的近期会话日志。"
                 + "日志可能包含对话和工具输出，桌宠会在内存里判断任务状态，检查 Claude 消息开头和键鼠空闲时长。"
-                + "不会上传或另存日志。\n\n选「停止观察 Agent」或退出即可停止。躲起来或不变长仍会观察。";
+                + "不会上传或另存日志。\n\n"
+                + "若你已为 Antigravity 配好可选钩子，本次也接收匿名开工和结束信号。"
+                + "钩子会在内存里处理可能含提示词的输入。为识别中断，会核对发起调用的 agy 进程是否退出。不查命令行，不改配置，不读 Antigravity 会话文件。\n\n选「停止观察 Agent」或退出即可停止。躲起来或不变长仍会观察。";
             if (MessageBox.Show(note, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                 MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-            watch = new AgentWatch(paths.AgentRoot);
+            watch = new AgentWatch(paths.AgentRoot, paths.Isolated ? null : AntigravityInput.Open());
             UpdateIdle();
             idleTimer.Start();
             agents.Start();

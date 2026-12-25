@@ -2,7 +2,10 @@
 // Claude 的中断和命令需要判断文本前缀。仅把精简后的状态交给界面。
 import Foundation
 
-struct AgentRun: Equatable { let id: String, who: String, start: Double, working: Bool }
+struct AgentRun: Equatable {
+    let id: String, who: String, start: Double, working: Bool
+    var uncertain = false
+}
 
 final class AgentWatch {
     private struct Tail { var who: String, off: UInt64 = 0, mtime = 0.0, born: Double, working: Bool? = nil, start: Double? = nil, lines = 0, known = 0 }
@@ -11,7 +14,11 @@ final class AgentWatch {
     private let lock = NSLock()
     let quiet = 11 * 60.0            // 这么久没动静就不算在干活（一条命令最长跑 10 分钟）
 
-    init(home: URL = FileManager.default.homeDirectoryForCurrentUser) { self.home = home }
+    let ant: AntigravityInput?
+    init(home: URL = FileManager.default.homeDirectoryForCurrentUser, ant: AntigravityInput? = nil) {
+        self.home = home
+        self.ant = ant
+    }
     private var claudeDir: URL { home.appendingPathComponent(".claude/projects") }
     private var codexDir: URL { home.appendingPathComponent(".codex/sessions") }
 
@@ -25,7 +32,8 @@ final class AgentWatch {
             let key = run.who + "/" + run.id
             let id = aliases[key] ?? UUID().uuidString
             aliases[key] = id
-            return ["id": id, "who": run.who, "start": run.start, "working": run.working]
+            let activity: Any = run.uncertain ? NSNull() : run.working
+            return ["id": id, "who": run.who, "start": run.start, "working": activity]
         }
         guard let data = try? JSONSerialization.data(withJSONObject: list, options: .sortedKeys) else { return "[]" }
         return String(decoding: data, as: UTF8.self)
@@ -33,6 +41,7 @@ final class AgentWatch {
 
     // 监听、读取和销毁都在同一个串行队列上完成。
     func stop() {
+        ant?.close()
         if let active = stream {
             FSEventStreamStop(active)
             FSEventStreamInvalidate(active)
@@ -80,6 +89,7 @@ final class AgentWatch {
 
     /// 最近有动静的会话
     func scan(now: Double = Date().timeIntervalSince1970) -> [AgentRun] {
+        var runs = ant?.scan(now: now, quiet: quiet) ?? []
         lock.lock(); let d = dirty; dirty = []; lock.unlock()
         if stream == nil || now - swept > 60 || now < swept { swept = now; sweep(now) }       // 每分钟全查一遍兜底：跨天的新目录、漏掉的通知
         alive = alive.filter { now - $0.value < quiet }
@@ -98,7 +108,8 @@ final class AgentWatch {
             }
         }
         tails = tails.filter { now - seen($0.key, $0.value) < quiet }
-        return tails.compactMap { run($0.key, $0.value, now) }.sorted { $0.id < $1.id }
+        runs.append(contentsOf: tails.compactMap { run($0.key, $0.value, now) })
+        return runs.sorted { $0.id < $1.id }
     }
     private func name(_ p: String) -> String { ((p as NSString).lastPathComponent as NSString).deletingPathExtension }
     private func seen(_ p: String, _ t: Tail) -> Double { max(t.mtime, alive[name(p)] ?? 0) }

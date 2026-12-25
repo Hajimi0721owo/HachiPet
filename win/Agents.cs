@@ -15,6 +15,7 @@ namespace HachiPet
         public string who { get; set; }
         public double start { get; set; }
         public bool working { get; set; }
+        internal bool Uncertain;
     }
 
     internal sealed class AgentWatch : IDisposable
@@ -71,7 +72,10 @@ namespace HachiPet
             }
             foreach (var key in new List<string>(aliases.Keys))
                 if (!current.Contains(key)) aliases.Remove(key);
-            return new JavaScriptSerializer().Serialize(items);
+            return new JavaScriptSerializer().Serialize(items.ConvertAll(item => new {
+                item.id, item.who, item.start,
+                working = item.Uncertain ? (bool?)null : item.working
+            }));
         }
 
         private readonly Dictionary<string, Tail> tails = new Dictionary<string, Tail>(StringComparer.OrdinalIgnoreCase);
@@ -83,8 +87,11 @@ namespace HachiPet
         private bool rescan, disposed;
         private static readonly DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-        public AgentWatch(string profile)
+        private readonly AntigravityInput ant;
+
+        public AgentWatch(string profile, AntigravityInput ant = null)
         {
+            this.ant = ant;
             home = Path.GetFullPath(profile).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             claudeRoot = Path.GetFullPath(Path.Combine(profile, ".claude", "projects"));
             codexRoot = Path.GetFullPath(Path.Combine(profile, ".codex", "sessions"));
@@ -130,6 +137,7 @@ namespace HachiPet
             lock (gate)
             {
                 disposed = true;
+                if (ant != null) ant.Dispose();
                 foreach (var item in watchers.Values) item.Dispose();
                 watchers.Clear();
             }
@@ -139,6 +147,8 @@ namespace HachiPet
         public List<AgentRun> Scan()
         {
             DateTime now = DateTime.UtcNow;
+            var output = new List<AgentRun>();
+            if (ant != null) ant.Collect(output, (now - Epoch).TotalSeconds);
             HashSet<string> paths;
             bool sweep;
             lock (gate)
@@ -170,7 +180,6 @@ namespace HachiPet
                 Collect(new DirectoryInfo(Path.Combine(codexRoot, date)), paths);
             }
             foreach (string path in paths) Look(path, now);
-            var output = new List<AgentRun>();
             var expired = new List<string>();
             foreach (var pair in tails)
             {

@@ -28,7 +28,7 @@ mkdir -p "$contents/MacOS"
 python3 tools/stage.py "$contents/Resources/web"
 swiftc -j 1 -O -target "$(uname -m)-apple-macosx13.0" -module-cache-path build/modules \
     -file-prefix-map "$PWD"=. -o "$contents/MacOS/HachiPet" \
-    mac/main.swift mac/agents.swift mac/menu.swift mac/presence.swift mac/screens.swift $flags
+    mac/main.swift mac/agents.swift mac/antigravity.swift mac/menu.swift mac/presence.swift mac/screens.swift $flags
 cat > "$contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
