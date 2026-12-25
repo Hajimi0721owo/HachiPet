@@ -41,7 +41,8 @@ export class GL {
   // 画布只盖住需要的那一块：坐着时是小框，省电
   begin(x, y, w, h, dpr) {
     const g = this.g, W = Math.round(w * dpr), H = Math.round(h * dpr);
-    if (this.c.width !== W || this.c.height !== H) {
+    const cw = this.c.clientWidth, ch = this.c.clientHeight;
+    if (this.c.width !== W || this.c.height !== H || cw !== w || ch !== h) {
       this.c.width = W; this.c.height = H;
       this.c.style.width = w + 'px'; this.c.style.height = h + 'px';
     }
