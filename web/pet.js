@@ -8,6 +8,7 @@ import { noodleMesh, sitRows, shadowRows, shadowCanvas, zCanvas, zRows } from '.
 import { SKINS, loadSkin, dropSkin } from './skins.js';
 
 const host = window.webkit?.messageHandlers?.pet ?? window.chrome?.webview;     // macOS / Windows 外壳，见 BRIDGE.md
+const dpr = () => window.devicePixelRatio || 1;
 const post = m => host?.postMessage(m);
 if (!host) document.body.classList.add('preview');
 const canvas = document.getElementById('c'), gl = new GL(canvas), shadow = gl.texture(shadowCanvas()), zed = gl.texture(zCanvas());
@@ -109,7 +110,8 @@ function draw() {
   const mesh = sit ? [sitRows(body, c, sS, time)] : noodleMesh(body, l === 'hang' ? cfg.hang : l === 'noodle_reach' ? cfg.reach : cfg.noodle, sN, cfg.fur), sh = shadowRows(body, wide);
   const zs = l === 'sit_sleep' ? zRows(body.F.x + cfg.sit.bodyW * sS * .3, body.F.y - (cfg.sleep.foot - cfg.sleep.top) * sS + 2, time) : [];
   const [x0, x1] = boxOf(sh, ...mesh, ...dolls, ...zs.map(z => z[0])), tall = sit && !dolls.length ? Math.min(H, Math.ceil(cfg.sit.h * sS * 1.6)) : H;   // 画布只盖住用得到的地方，省电
-  gl.begin(x0, H - tall, Math.max(64, x1 - x0), tall, devicePixelRatio || 1);
+const dpr = () => window.devicePixelRatio || 1;
+  gl.begin(x0, H - tall, Math.max(64, x1 - x0), tall, dpr());
   gl.mesh(shadow, sh); for (const m of mesh) gl.mesh(cfg.tex[l], m); for (const d of dolls) gl.mesh(cfg.tex.toy_fish, d); for (const [q, a] of zs) gl.mesh(zed, q, a);
 }
 let lastCrew = '', crewT = 0;
