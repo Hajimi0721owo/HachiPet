@@ -372,6 +372,49 @@ const report = (dur = 700, demo = false) => {
   speaker.now = speaker.t;
   speaker.tell({ n: 1, who: 'Codex', dur, at: speaker.now, demo }, '');
 };
+for (const source of ['Codex', 'Claude Code', undefined]) {
+  await fresh();
+  await go(3500);
+  C.lag = 400;
+  report();
+  await go(100);
+  speaker.stopAgents(source);
+  await go(500);
+  ok('音频唤醒中停用 ' + (source || '全部') + ' 不串报信', heard(0, 'line').length === (source === 'Claude Code' ? 1 : 0));
+}
+for (const [remaining, expected] of [[50, null], [240, 'done_a'], [700, 'long_a']]) {
+  await fresh();
+  await go(3500);
+  C.lag = 400;
+  speaker.now = 1000;
+  const parts = [
+    { who: 'Codex', dur: 700, n: 1, at: 1000 },
+    { who: 'Claude Code', dur: remaining, n: 1, at: 1000 },
+  ];
+  speaker.tell({ n: 2, who: 'Codex', dur: 700, at: 1000, parts }, '');
+  await go(100);
+  speaker.stopAgents('Codex');
+  await go(500);
+  const lines = heard(0, 'line').map(node => node.buffer.name);
+  ok('唤醒中撤销长任务，剩余 ' + remaining + ' 秒按自身时长报信',
+    expected ? lines.length === 1 && lines[0] === expected : !lines.length, lines.join(','));
+}
+{
+  await fresh();
+  speaker.now = 1000;
+  const parts = [
+    { who: 'Codex', dur: 700, n: 1, at: 1000 },
+    { who: 'Claude Code', dur: 240, n: 1, at: 1000 },
+  ];
+  speaker.tell({ n: 2, dur: 700, at: 1000, parts }, '');
+  await go(100);
+  speaker.stopAgents('Codex');
+  await go(500);
+  const lines = heard(0, 'line');
+  ok('撤销时停止已不适用的长台词，不补播第二句',
+    lines.length === 1 && lines[0].buffer.name === 'long_a' && lines[0].end - lines[0].from <= .11);
+}
+
 for (const reason of ['醒得太慢', '静音', '时钟冻结', '被替换']) {
   const sound = await fresh();
   await go(3500);

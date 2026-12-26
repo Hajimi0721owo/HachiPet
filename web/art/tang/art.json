@@ -74,5 +74,20 @@
   "toy_fish"
  ],
  "headRatio": 1.91,
- "fur": true
+ "fur": true,
+ "skits": {
+  "dance": {
+   "pack": "dance",
+   "w": 1616,
+   "h": 1853,
+   "cx": 784,
+   "top": 273,
+   "foot": 1782,
+   "bodyW": 1188,
+   "chin": 758,
+   "low": 666,
+   "sit": 462,
+   "images": []
+  }
+ }
 }

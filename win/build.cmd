@@ -3,9 +3,11 @@ setlocal EnableExtensions DisableDelayedExpansion
 pushd "%~dp0\.." || exit /b 1
 set "CSC=%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 set "MODE=app"
+set "BINARY=HachiPet.exe"
 set "EXTRA="
 if /i "%~1"=="--test" (
     set "MODE=test"
+    set "BINARY=HachiPet.SelfTest.exe"
     set "EXTRA=/define:SELFTEST win\SelfTest.cs"
     shift
 )
@@ -20,10 +22,13 @@ if exist "%OUT%" (
     goto fail
 )
 python -B tools\win_stage.py "%OUT%" || goto fail
-"%CSC%" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /win32manifest:win\app.manifest /out:"%OUT%\HachiPet.exe" ^
+"%CSC%" /nologo /target:winexe /platform:x64 /optimize+ /debug- /codepage:65001 /win32manifest:win\app.manifest /out:"%OUT%\%BINARY%" ^
     /r:System.dll,System.Core.dll,System.Web.Extensions.dll,System.Windows.Forms.dll,System.Drawing.dll,System.Runtime.Serialization.dll,System.Xml.dll ^
-    /r:"%OUT%\Microsoft.Web.WebView2.Core.dll" win\Agents.cs win\Antigravity.cs win\Desktop.cs win\Pet.cs %EXTRA% || goto fail
-echo Built "%OUT%\HachiPet.exe"
+    /r:"%OUT%\Microsoft.Web.WebView2.Core.dll" win\Agents.cs win\Scope.cs win\Hooks.cs win\WaitMenu.cs win\Desktop.cs win\Privacy.cs win\Pet.cs %EXTRA% || goto fail
+if "%MODE%"=="app" (
+    python -B tools\package.py windows || goto fail
+)
+echo Built "%OUT%\%BINARY%"
 popd
 exit /b 0
 :fail

@@ -38,6 +38,9 @@ export class GL {
     return t;
   }
 
+  // 往同一张贴图里换一张图（跳舞时一秒换二十几次，不另开新的）
+  refill(t, src) { if (!t) return this.texture(src); const g = this.g; g.bindTexture(g.TEXTURE_2D, t); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, src); g.generateMipmap(g.TEXTURE_2D); return t; }
+
   // 画布只盖住需要的那一块：坐着时是小框，省电
   begin(x, y, w, h, dpr) {
     const g = this.g, W = Math.round(w * dpr), H = Math.round(h * dpr);

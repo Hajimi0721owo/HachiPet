@@ -9,6 +9,8 @@ let ctx, out, on = true, voiceOn = true, voiceDir = 'voice', voice = null, nextA
 const curBufs = () => (bufsByDir[voiceDir] ??= {});
 let pending = [], wakeAt = null, resuming = false, napTimer, normalSleep = true;
 let timer, clock, clockAt, frozenAt;
+// One entry per eligible source, true if its own duration allows the long line.
+const hasLong = report => [...report.values()].some(Boolean);
 const audible = () => on && !globalThis.document?.hidden;
 
 function cancel(interactionsOnly = false) {
@@ -179,6 +181,19 @@ export const sound = {
   get state() { return ctx?.state; },
   get loaded() { return Object.keys(curBufs()).length; },
   cancelInteraction() { cancel(true); },
+  cancelReports(who) {
+    function withdrawn(item) {
+      if (!item.report) return false;
+      if (!who) return true;
+      item.report.delete(who);
+      return !item.report.size || (item.long && !hasLong(item.report));
+    }
+    pending = pending.filter(item => !withdrawn(item));
+    if (voice && withdrawn(voice)) {
+      voice.node.stop();
+      voice = null;
+    }
+  },
   silence() { cancel(); },
 
   // 返回是否接受请求。只有时钟前进、音源启动后才记冷却，或通知报信方。
@@ -193,22 +208,30 @@ export const sound = {
     const alternate = own && Array.isArray(names) && names.length > 1;
     const choices = [].concat(names).filter(name => bag[name] && (!alternate || name !== last[key]));
     if (!choices.length) return false;
-    const name = choices[Math.floor(Math.random() * choices.length)];
+    const selected = choices[Math.floor(Math.random() * choices.length)];
+    const report = onStart?.sources;
     return request('line', () => {
       if (!voiceOn || voiceDir !== reqDir) return;
+      // A revocation may have changed the surviving duration while audio was waking.
+      let name = selected;
+      if (report && selected === 'long_a' && !hasLong(report)) {
+        const normal = ['done_a', 'done_b'].filter(id => bag[id]);
+        if (!normal.length) return;
+        name = normal[Math.floor(Math.random() * normal.length)];
+      }
       if (voice) voice.node.stop();
       const node = ctx.createBufferSource();
       node.buffer = bag[name];
       node.connect(out);
       node.onended = () => { if (voice?.node === node) voice = null; };
       node.start();
-      voice = { node, report: !!onStart };
+      voice = { node, report, long: name === 'long_a' };
       const start = performance.now() / 1000;
-      last[key] = name;
+      if (alternate) last[key] = name;
       nextAt = start + node.buffer.duration + gap;
       if (own) said[key] = start + own;
       onStart?.();
-    }, !!onStart);
+    }, report);
   },
   blip(f0, f1, dur = .12, vol = .16, type = 'sine') {
     if (!audible()) return;
@@ -239,10 +262,14 @@ export const sound = {
 };
 
 // Brain 的同步返回值表示已经开口。等音频真启动再计时，快进演示不占真实报信的冷却。
-export function createSpeakingBrain(Brain, bubble) {
+export function createSpeakingBrain(Brain, bubble, removeReports) {
   class SpeakingBrain extends Brain {
     tell(message, tail) {
       this.onReportStart = message.demo ? null : () => { this.voiceAt = this.t; };
+      if (this.onReportStart) {
+        const eligible = (message.parts ?? [message]).filter(part => this.canSpeak(part.dur));
+        this.onReportStart.sources = new Map(eligible.map(part => [part.who, this.longLine(part.dur)]));
+      }
       try { super.tell(message, tail); }
       finally { this.onReportStart = null; }
     }
@@ -253,6 +280,10 @@ export function createSpeakingBrain(Brain, bubble) {
       return false;
     },
     bubble,
+    cancelReports(who) {
+      sound.cancelReports(who);
+      removeReports?.(who);
+    },
   });
   return brain;
 }

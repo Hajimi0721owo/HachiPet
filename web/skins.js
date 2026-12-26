@@ -1,7 +1,8 @@
-export const SKINS = ['anime', 'tang', 'gpt', 'fish'];   // 原版 / 糖猫 / GPT娘 / 大肥鱼
+export const SKINS = ['anime', 'tang', 'human', 'gpt', 'fish'];   // 原版 / 糖猫 / 人形 / GPT娘 / 大肥鱼
 export const SKIN_META = {
   anime: { name: '原版', self: '本喵', toyName: '逗猫棒', catchMsg: '抓到大肥鱼了！', voiceDir: 'voice' },
   tang: { name: '糖猫玩偶', self: '本喵', toyName: '逗猫棒', catchMsg: '抓到大肥鱼了！', voiceDir: 'voice' },
+  human: { name: '人形', self: '本喵', toyName: '逗猫棒', catchMsg: '抓到大肥鱼了！', voiceDir: 'voice' },
   gpt: { name: 'GPT娘', self: '本龙', toyName: '逗龙棒', catchMsg: '抓到溏心蛋了！', voiceDir: 'voice/gpt' },
   fish: { name: '大肥鱼', self: '本鱼', toyName: '逗鱼棒', catchMsg: '抓到白米饭了！', voiceDir: 'voice/fish' },
 };
@@ -13,4 +14,6 @@ export async function loadSkin(gl, skin) {
   const cfg = await (await fetch(`art/${skin}/art.json`)).json(), imgs = await Promise.all(cfg.images.map(n => image(skin, n)));
   return { ...cfg, skin, meta: SKIN_META[skin] ?? SKIN_META.anime, tex: Object.fromEntries(cfg.images.map((n, i) => [n, gl.texture(imgs[i])])) };
 }
+// 小动作的图：用到才加载
+export async function loadPics(gl, skin, names) { const l = await Promise.all(names.map(n => image(skin, n))); return Object.fromEntries(names.map((n, i) => [n, gl.texture(l[i])])); }
 export function dropSkin(gl, cfg) { for (const t of Object.values(cfg.tex)) gl.g.deleteTexture(t); }
