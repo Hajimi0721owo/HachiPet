@@ -36,7 +36,15 @@ extension App {
             fullSeen = 0
             if hiddenByFull {
                 hiddenByFull = false
+                spaceSyncTries = 0
                 if !hiddenByUser { win.orderFrontRegardless() }
+            } else if !hiddenByUser && (!win.isVisible || !win.isOnActiveSpace) && spaceSyncTries < 2 {
+                spaceSyncTries += 1
+                applyFullscreenBehavior()
+                win.orderOut(nil)
+                win.orderFrontRegardless()
+            } else if win.isOnActiveSpace {
+                spaceSyncTries = 0
             }
             return
         }

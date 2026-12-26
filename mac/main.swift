@@ -22,7 +22,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     var win: NSPanel!, web: PetView!, item: NSStatusItem!, rects: [CGRect] = []
     let menu = NSMenu(), queue = DispatchQueue(label: "agents", qos: .utility)
     var state: [String: Any] = [:], wantPointer = false, every = 0.016, sentAt = 0.0, sentP = CGPoint.zero, seenP = CGPoint.zero, movedAt = 0.0, timer: Timer?
-    var hiddenByUser = false, hiddenByFull = false, hideInFullscreen = UserDefaults.standard.bool(forKey: "hideInFullscreen"), fullSeen = 0, fakeArea: NSRect?, idleTold = (0.0, 0.0), film = false, filmTold = false
+    var hiddenByUser = false, hiddenByFull = false, hideInFullscreen = UserDefaults.standard.bool(forKey: "hideInFullscreen"), fullSeen = 0, spaceSyncTries = 0, fakeArea: NSRect?, idleTold = (0.0, 0.0), film = false, filmTold = false
     var watch: AgentWatch?
     private var lastState = ""
     private var lastSent = 0.0
@@ -66,6 +66,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self = self, !self.testing else { return }
+            self.spaceSyncTries = 0
             self.settle()
             if !self.hideInFullscreen && !self.hiddenByUser && !self.hiddenByFull { self.win.orderFrontRegardless() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in

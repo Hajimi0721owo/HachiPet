@@ -74,6 +74,7 @@ extension App: NSMenuDelegate {
     }
     @objc func toggleHideFullscreen() {
         hideInFullscreen.toggle()
+        spaceSyncTries = 0
         UserDefaults.standard.set(hideInFullscreen, forKey: "hideInFullscreen")
         applyFullscreenBehavior()
         if !hiddenByUser {
