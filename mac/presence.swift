@@ -18,9 +18,9 @@ extension App {
 
     /// 跟着问光标的节奏一起看（一秒至少 5 次），所以人一回来 0.2 秒内她就知道
     func checkIdle(_ now: Double) {
-        guard !testing, watch != nil else { return }
+        guard !testing, !watch.empty else { return }
         let real = App.idle(), told = idleTold.0 + now - idleTold.1
-        if idleTold.1 == 0 || idleNews(told: told, real: real) || film != filmTold { idleTold = (real, now); filmTold = film; js("PET.user(\(real),\(film))") }
+        if now - idleTold.1 >= 10 || idleTold.1 == 0 || idleNews(told: told, real: real) || film != filmTold { idleTold = (real, now); filmTold = film; js("PET.user(\(real),\(film))") }
     }
     /// 每 2 秒跟着看 Agent 一起看一眼
     func checkFilm() { film = watching(App.awake()) }

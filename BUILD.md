@@ -1,6 +1,6 @@
 # 从源码构建
 
-在项目根目录运行命令。源码已包含原版和糖猫玩偶的 23 张 PNG、2 份 art.json 及 10 个成品语音文件，不需要另取素材。构建使用 Python 3.9 以上的标准库，不发起下载。
+在 v0.4.0（Hooks 3）的项目根目录运行命令。首次使用及可选 AI 接入见[部署指南](GUIDE.md)。源码已包含三套皮肤的 61 张 PNG、3 份 art.json、糖猫舞蹈时间表与 8 个 WebP 图包 及 10 个成品语音文件，不需要另取素材。构建使用 Python 3.9 以上的标准库，不发起下载。
 
 ## macOS
 
@@ -12,6 +12,8 @@ open "build/app/哈基米桌宠.app"
 ```
 
 第一行生成带本地临时签名的完整应用，第二行启动它。项目许可附在应用的 Contents/Resources 目录。若已有同名应用，构建会停止。重新构建前，请先退出对应版本并将旧应用移到别处。
+
+如需独立体验，运行 `sh mac/build.sh --trial`，结果在 `build/trial/哈基米桌宠.app`。它使用单独的应用标识 `local.hachipet.community.trial040.skins`。每个来源只能由一个同版桌宠接收。换用本版前请先在其他版本停用并退出，避免重复提示。
 
 ## Windows x64 预览
 
@@ -26,11 +28,11 @@ win\build.cmd
 win\build\app\HachiPet.exe
 ```
 
-请一起保留 exe、DLL、web 和声明文件。若已有 win\build\app 目录，请先移走旧构建。WebView2 数据目录被系统策略或环境变量改写时，程序会停止启动，避免误用其他配置。
+请一起保留 exe、DLL、web、tools 和随附文档。普通版使用优化编译并关闭调试符号，兼容框架编译器，无需 Roslyn 专有选项。构建后会自动核对发布目录，打包前再按[发布清单](RELEASING.md)验证。若已有 win\build\app 目录，请先移走旧构建。WebView2 数据目录被系统策略或环境变量改写时，程序会停止启动，避免误用其他配置。
 
 ## 资源与许可
 
-`tools/stage.py` 按白名单复制网页、两套完整皮肤、十句成品语音和许可文件。脚本按 art.json 校验姿势清单，缺少任何一张都会报错。原版有 sit_blink，糖猫不眨眼。长条贴图的 cut1 和 cut2 之间应留直筒，分别用于拉伸或重复采样。
+`tools/stage.py` 按白名单复制网页、三套完整皮肤、十句成品语音和许可文件。脚本按 art.json 校验姿势清单，缺少任何一张都会报错。舞蹈的 478 张 WebP 逐张检查封装和长度，按 507 帧时间表播放。人形和原版有 sit_blink，糖猫不眨眼。长条贴图的 cut1 和 cut2 之间应留直筒，分别用于拉伸或重复采样。
 
 源码中的 [MIT](LICENSE)、[美术声明](ARTWORK_LICENSE.md)、[完整 CC 条款](LICENSES/CC-BY-NC-SA-4.0.txt)、[语音许可](VOICE_LICENSE.md)和[组件说明](NOTICE.md)会随两端构建一起输出。Windows 另有 SDK 声明。
 
@@ -43,54 +45,75 @@ node tools/test_body.mjs
 node tools/test_grow.mjs
 node tools/test_brain.mjs
 node tools/test_sound.mjs
+node tools/test_acts.mjs
+node tools/test_doll.mjs
 ```
 
-Mac 解析器测试在 build 里创建合成日志。图形自测使用独立测试应用、透明窗口和一次性网页存储，自动静音，只向自身窗口发送模拟事件并截取自身画面。测试包括两套皮肤下拖收起、切换和语音解码。
+Mac 钩子测试使用 build 下的私有管道、合成输入和无业务的测试子进程。图形自测使用独立测试应用、透明窗口和一次性网页存储，自动静音，只向自身窗口发送模拟事件并截取自身画面。测试包括两套长条皮肤的下拖收起、人形、糖猫舞蹈、菜单、切换和语音解码。第二条图形命令额外注入启动故障，检查超时重试和手动恢复。
 
 ```sh
 sh tools/test_agents.sh
 sh mac/build.sh --test
 mkdir -p build/checks
 "build/test/哈基米桌宠.app/Contents/MacOS/HachiPet" --selftest "$PWD/build/checks"
+"build/test/哈基米桌宠.app/Contents/MacOS/HachiPet" --selftest "$PWD/build/checks" start
 ```
 
-Windows 的图形自测会显示窗口和底板，采样测试点颜色，保存 WebView 截图与日志。仅在允许占用桌面时执行。
+Windows 的图形自测会显示窗口和底板，采样测试点颜色，保存自身 WebView 截图与诊断结果。仅在允许占用桌面时执行。使用本地固定磁盘上的全新或空白结果目录，父目录须已存在。禁止放入程序、构建、偏好目录或使用链接。先移走旧自测构建和结果，避免覆盖。
 
 ```bat
 win\build.cmd --test
-start "" /wait win\build\test\HachiPet.exe --selftest win\shots
+start "" /wait win\build\test\HachiPet.SelfTest.exe --selftest win\shots
 ```
 
-Windows 自测的网格只检查采样点命中了哪扇窗口。自测目录里的 `routing.log` 仅在检测到拦截或恢复异常时记录处理动作和窗口层，不保存光标坐标。分享前请检查 `selftest.txt` 中可能包含的进程名和窗口类名。
+退出码 0 表示自测通过，1 表示检查或运行失败，2 表示参数错误，3 表示启动或隔离失败，4 表示窗口反复拦截点击，5 表示结果目录不可用。`selftest.txt` 记录检查项、版本、尺寸、统计值及失败阶段和数字代码。窗口命中仅区分自身、其他或未知及透明状态。`routing.log` 仅记录异常处理动作和窗口层。结果与截图留在指定目录，反馈时只摘录必要的检查名和代码。不要对外分享原始日志、控制台输出或整个目录。
 
-Windows 手动验收可在新的命令提示符先执行 `set HACHIPET_TEST_MODE=1`，再从同一窗口打开普通版。它会使用全新空会话目录和独立 WebView2 配置，程序目录需要可写。请先确认没有其他同版实例占用单实例锁。
+Windows 手动验收可在新的命令提示符先执行 `set HACHIPET_TEST_MODE=1`，再从同一窗口打开普通版。先确认没有其他同版实例占用单实例锁。结束后关闭这个命令提示符，勿持久设置环境变量。
+
+两种测试都禁用真实钩子接收，强制使用独立的 `%TEMP%\HachiPet-Test-<随机值>\webview2` 和 InPrivate。临时目录应位于程序和真实偏好之外的本地固定磁盘，目录链不能含链接或联接点。初始化失败、目录不符或隐私模式不符即停止，不切换到真实配置。关闭时等待浏览器释放，仅尝试清理本次有归属标记且无重解析点的临时数据。超时、崩溃或文件占用可能留下临时目录，自测可能记录 `WARN TEMP_RETAINED`。确认进程已结束和目录归属前不要删除，禁止通配清理。正常版继续使用 `%LOCALAPPDATA%\HachiPetCommunity\profile`。
 
 验证鼠标穿透时，先在桌宠关闭时试一次，再开桌宠重复。在记事本新建一页，输入几个测试词，确认单击能定位、双击能选词、右键能打开菜单。在桌宠周围和屏幕中间各试一次，再检查拖动、右键菜单和「躲起来 / 出来」。记录系统版本、WebView2 版本、缩放和后方程序实际收到的点击。若桌面无法操作，可用 Ctrl + Shift + Esc 打开任务管理器，只结束本次测试的 HachiPet.exe。
 
 两端仍需另验普通启动、真实多屏、视频、全屏、实际音量、休眠恢复与长期运行。Windows 真机自测结果请与交叉编译结果分开记录。
 
-## Antigravity 可选接入
+## 可选接入和离线验证
 
-适用于支持 Google [原生 Hooks](https://antigravity.google/docs/hooks/) 的本机桌面 App 和 CLI。两端都要使用和本版桌宠配套的 `tools/antigravity.py`，使用已有的 Python 3.9+。旧版脚本与新版接收器不通用。桌宠不会安装钩子。只想用 Claude Code 和 Codex 可以跳过本节。
+查看 [GUIDE.md](GUIDE.md) 选择来源。以下测试均不需要安装或启动任何 AI 客户端。可在项目根目录执行 `python3 -I -S -B tools/test_setup.py`，Windows 把 `python3` 换成 `python`。它在 build 内创建临时项目，验证预览、重复安装、备份、撤销和写入失败后的恢复。
 
-若你愿意在自己信任的项目开启，把下面的 `hachipet` 项合入该项目的 `.agents/hooks.json`，保留已有项。示例里的解释器和脚本都要换成可信的本机绝对路径。Mac 的命令由 sh 执行，Windows 由 cmd.exe 执行。Windows 可将命令写成 `C:/Python313/python.exe -I -S -B C:/HachiPet/tools/antigravity.py`，Stop 命令末尾另加 ` --stop`。含空格的路径在 JSON 字符串内用 `\"` 包住。不要把个人路径提交到共享仓库。
+Mac 运行上面的 `sh tools/test_agents.sh`。另可在登录的图形会话内执行无窗口菜单测试，复制内容只送入内存变量。
 
-```json
-{
-  "hachipet": {
-    "PreInvocation":  [{"command": "/opt/python/bin/python3 -I -S -B /opt/HachiPet/tools/antigravity.py", "timeout": 2}],
-    "PostInvocation": [{"command": "/opt/python/bin/python3 -I -S -B /opt/HachiPet/tools/antigravity.py", "timeout": 2}],
-    "Stop": [{"command": "/opt/python/bin/python3 -I -S -B /opt/HachiPet/tools/antigravity.py --stop", "timeout": 2}]
-  }
-}
+```sh
+mkdir -p build/menu-home/Library/Caches
+swiftc -j 1 -parse-as-library -module-cache-path build/modules -o build/test_menu mac/agents.swift mac/scope.swift mac/hooks.swift mac/wait_menu.swift tools/test_menu.swift
+build/test_menu "$PWD/build/menu-home" "$PWD/WAIT_AI.txt"
 ```
 
-CLI 可用 `/hooks` 查看加载情况。桌面 App 的[受限项目](https://antigravity.google/docs/workspace-trust/)不加载项目钩子。取消时可能没有 Stop，长时间无进展会暂停显示忙碌。确认桌宠的「本次观察 Agent…」后，从下一次主会话调用模型开始计时。要停止接收，选「停止观察 Agent」。若也不想让 Antigravity 再调用脚本，停用或移除自己加的 `hachipet` 项。输入范围、漏报条件和测试边界见 [BRIDGE.md](BRIDGE.md#antigravity-的匿名事件)。
-
-**无界面测试**只用合成输入，使用项目根目录下的 `build`。Mac 运行 `sh tools/test_agents.sh` 即可。Windows 在命令提示符运行以下命令，使用随机命名的测试映射，不需要 WebView2。
+Windows 在命令提示符中执行下列命令，使用随机命名的测试映射，无需 WebView2。
 
 ```bat
 if not exist build mkdir build
-"%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /platform:x64 /out:build\ant-test.exe /r:System.Web.Extensions.dll,System.Runtime.Serialization.dll win\Agents.cs win\Antigravity.cs tools\test_antigravity.cs
-python -B tools\test_antigravity.py cs build\ant-test.exe
+"%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /platform:x64 /out:build\hook-test.exe /r:System.Web.Extensions.dll win\Agents.cs win\Scope.cs win\Hooks.cs tools\test_hooks.cs
+python -B tools\test_hooks.py cs build\hook-test.exe
 ```
+
+还可用同一框架编译器验证隔离和诊断逻辑。下列探针只操作新建的合成样本，保存在 `build\privacy-check` 下面，不接触真实配置。图形行为仍需另验。
+
+```bat
+if not exist build mkdir build
+"%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /debug- /codepage:65001 /platform:x64 /out:build\privacy-test.exe win\Privacy.cs tools\test_privacy.cs
+build\privacy-test.exe build\privacy-check
+```
+
+## 单会话离线检查
+
+先运行上面的 Swift 或 C# 接收器测试并保留测试程序，另需 Node 22。在同一根目录运行对应的一行。只使用合成事件和私有测试入口。
+
+```sh
+python3 -B tools/test_control.py swift build/test_agents
+```
+
+```bat
+python -B tools\test_control.py cs build\hook-test.exe
+```
+
+这会在临时项目安装三家技能，用生成的命令和钩子检查本版脚本与原生接收器，再把合成结果送入页面逻辑。授权偏好用内存替身，测试模拟重建接收器，不会修改真实授权。不能代替真实客户端或 Windows 图形验收。日常使用见[会话配对指引](PAIRING.md)。

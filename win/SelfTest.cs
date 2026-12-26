@@ -23,7 +23,7 @@ namespace HachiPet
             if (shots == null) return;
             try
             {
-                File.AppendAllText(Path.Combine(shots, "routing.log"), action + " layer=" + layer + Environment.NewLine);
+                File.AppendAllText(Path.Combine(shots, "routing.log"), Diagnostic.Routing(action, layer) + Environment.NewLine);
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
@@ -44,31 +44,19 @@ namespace HachiPet
             if (!ok) LogHit(hit);
         }
 
-        // Use the actual hit. Never read titles or log handles, PIDs, paths or exception details.
+        // Record only ownership and transparency, never an external process or window name.
         private void LogHit(IntPtr hit)
         {
-            var cls = new System.Text.StringBuilder(256);
-            string processName = "unavailable";
-            string style = "unavailable";
-            string sameProcess = "unavailable";
             uint pid;
-            if (hit != IntPtr.Zero && Desktop.GetWindowThreadProcessId(hit, out pid) != 0)
+            if (hit == IntPtr.Zero || Desktop.GetWindowThreadProcessId(hit, out pid) == 0)
             {
-                sameProcess = (pid == GetCurrentProcessId()).ToString();
-                Desktop.GetClassName(hit, cls, cls.Capacity);
-                int flags;
-                if (Desktop.TryReadStyle(hit, out flags)) style = "0x" + flags.ToString("X8");
-                try
-                {
-                    using (var process = Process.GetProcessById((int)pid))
-                        processName = process.ProcessName;
-                }
-                catch (ArgumentException) { } // Window closed before the lookup.
-                catch (InvalidOperationException) { }
-                catch (System.ComponentModel.Win32Exception) { }
+                Log(Diagnostic.Hit(null, null));
+                return;
             }
-            Log("class=" + (cls.Length == 0 ? "unavailable" : cls.ToString()) +
-                " process=" + processName + " exStyle=" + style + " sameProcess=" + sameProcess);
+            int flags;
+            bool? transparent = Desktop.TryReadStyle(hit, out flags) ?
+                (bool?)((flags & Desktop.Transparent) != 0) : null;
+            Log(Diagnostic.Hit(pid == GetCurrentProcessId(), transparent));
         }
 
         private async Task<double> Number(string script)
@@ -90,7 +78,7 @@ namespace HachiPet
                 {
                     if (hostReady == null || hostReady()) return true;
                     if (!pendingMessage)
-                        Log("Waiting for host message: " + condition + ", toy=" + state.toy +
+                        Log("Waiting for host message, toy=" + state.toy +
                             ", pointer=" + wantPointer + ", interval=" + pointer.Interval);
                     pendingMessage = true;
                 }
@@ -223,9 +211,9 @@ namespace HachiPet
                 int style;
                 string transparent = Desktop.TryReadStyle(hwnd, out style)
                     ? ((style & Desktop.Transparent) != 0).ToString() : "unavailable";
-                details.AppendFormat(" [{0} {1} WS_EX_TRANSPARENT={2}]", name, size, transparent);
+                details.AppendFormat(" [{0} WS_EX_TRANSPARENT={1}]", size, transparent);
             });
-            Log(phase + " browser: Chrome_* count=" + (enumerated ? count.ToString() : "unavailable") + details);
+            Log(phase + " browser: count=" + (enumerated ? count.ToString() : "unavailable") + details);
         }
 
         // Count every same-process hit here, even a single point or an unknown window class.
@@ -422,7 +410,7 @@ namespace HachiPet
                 if (!await WaitFor("PET.body.mode==='sit' && PET.body.F.x===" + candidate,
                     hostReady: () => mouse.Accepts(target) && !mouse.Accepts(original)))
                     throw new InvalidOperationException("自测换位后网页与命中区未同步。");
-                Log("Test seat: moved test pet only, CSS x=" + candidate);
+                Log("Test seat: moved test pet only");
                 return candidate;
             }
             throw new InvalidOperationException("自测角色点被其他进程的置顶窗口占用，没有可用的测试位置。");
@@ -468,11 +456,24 @@ namespace HachiPet
             double first = await Number("PET.ratio()");
             Check("拎起来 " + first.ToString("F2"), await WaitFor("PET.look()==='noodle_held'"));
             await Shot("2_拎");
-            await Pull(x, low, left, high);
-            double second = await Number("PET.ratio()");
+            // A quick pull stretches her, then she relaxes even while held.
+            for (int i = 1; i <= 6; i++)
+            {
+                double t = i / 6.0;
+                SendMouse(MouseWindow.MoveMouse, x + (left - x) * t, low + (high - low) * t);
+                await Task.Delay(16);
+            }
+            double second = 0;
+            for (int i = 0; i < 20; i++)
+            {
+                second = Math.Max(second, await Number("PET.ratio()"));
+                await Task.Delay(16);
+            }
             Check("越拉越长 " + second.ToString("F2"), second > first + 0.5 && await WaitFor("PET.body.mode==='held'"));
             Check("拖动中命中区保持不变", mouse.Accepts(PointToScreen(Pixels(x, y))));
             await Shot("3_超长");
+            await Task.Delay(1000);
+            Check("拎着不动就缩回来", await Number("PET.ratio()") < second - 0.4);
             SendMouse(MouseWindow.LeftUp, left, high);
             Check("松手先愣住", await WaitFor("PET.look()==='noodle_free'", 750));
             await Shot("4_松手");
@@ -482,6 +483,19 @@ namespace HachiPet
             CheckRoutingGrid("松手回弹");
             await CheckCaptureLoss();
             await CheckEmptyHits();
+        }
+
+        private void CheckSkinMenu(string label, bool grows, params string[] allowed)
+        {
+            syncMenu();
+            var items = menu.Items.OfType<ToolStripMenuItem>().ToList();
+            var actions = items.Single(item => item.Text == "小动作").DropDownItems.OfType<ToolStripMenuItem>().ToList();
+            var enabled = actions.Where(item => item.Enabled).Select(item => (string)item.Tag).ToArray();
+            Check(label + "菜单", items.Single(item => item.Text == label).Checked &&
+                items.Single(item => item.Text == "快进看她变长").Enabled == grows &&
+                items.Single(item => item.Text == "不变长").Enabled == grows &&
+                actions.Count == 12 && enabled.Length == allowed.Length + 1 &&
+                enabled.Contains("") && allowed.All(id => enabled.Contains(id)));
         }
 
         private async Task ExerciseBridge()
@@ -506,8 +520,8 @@ namespace HachiPet
             await Shot("7_倒挂");
             await web.ExecuteScriptAsync("PET.pointer(PET.body.F.x,PET.body.floor-80)");
             Check("碰到身体会让开", await WaitFor("document.body.classList.contains('see')"));
-            await web.ExecuteScriptAsync("PET.pointer(30,30); PET.agents([...PET.brain.runs.values()].map(a=>({...a,working:false})))");
-            Check("收工报信", await WaitFor("PET.body.mode==='sit' && document.querySelector('#say.on')", 15000));
+            await web.ExecuteScriptAsync("PET.pointer(30,30); PET.user(0,false); PET.agents([...PET.brain.runs.values()].map(a=>({...a,working:false,end:Date.now()/1000})))");
+            Check("收工报信", await WaitFor("PET.body.mode==='sit' && document.querySelector('#say.on')?.textContent.startsWith('2 件活干完啦！')", 15000));
             await Task.Delay(500);
             await Shot("8_报信");
             await web.ExecuteScriptAsync("PET.agents([]);PET.pointer(PET.body.F.x,Math.max(40,PET.body.floor-510));PET.toy(true)");
@@ -529,37 +543,26 @@ namespace HachiPet
         private void CheckSessionPaths()
         {
             string app = AppDomain.CurrentDomain.BaseDirectory;
-            Check("自测使用独立模拟日志和 InPrivate 配置", paths.Isolated &&
-                SameDirectory(Path.GetDirectoryName(paths.AgentRoot), Path.Combine(shots, "fixtures")) &&
-                SameDirectory(paths.WebViewRoot, Path.Combine(app, "test-profile")) &&
-                web.Profile.IsInPrivateModeEnabled);
+            Check("自测仅使用临时 InPrivate 配置且不接收钩子",
+                paths.Isolated && watch.Empty && web.Profile.IsInPrivateModeEnabled &&
+                SessionPaths.Under(paths.WebViewRoot, Path.GetTempPath()) &&
+                !SessionPaths.Under(paths.WebViewRoot, app) &&
+                !SessionPaths.Under(paths.WebViewRoot, SessionPaths.LocalProfile));
             Check("WebView2 实际目录与进程级指定目录一致",
-                SameDirectory(Environment.GetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER"), paths.WebViewRoot) &&
-                SameDirectory(environment.UserDataFolder, paths.WebViewRoot));
+                SessionPaths.Same(Environment.GetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER"), paths.WebViewRoot) &&
+                SessionPaths.Same(environment.UserDataFolder, paths.WebViewRoot));
 
-            // Test only the interactive path selector. No second app, controller or input.
-            var probe = SelectPaths(null, "1");
-            string run = Path.GetDirectoryName(probe.AgentRoot);
-            bool bounded = probe.Isolated && SameDirectory(Path.GetDirectoryName(run), app) &&
-                Path.GetFileName(run).StartsWith("manual-test-", StringComparison.Ordinal) &&
-                SameDirectory(probe.AgentRoot, Path.Combine(run, "agents")) &&
-                SameDirectory(probe.WebViewRoot, Path.Combine(run, "webview2")) &&
-                !SameDirectory(probe.WebViewRoot, paths.WebViewRoot);
-            Check("隔离验收的会话和 WebView2 目录各自独立且位于程序目录内", bounded);
-            if (!bounded) throw new InvalidDataException("拒绝扫描隔离范围外的目录。");
-            using (var empty = new AgentWatch(probe.AgentRoot))
+            var probe = SessionPaths.Select(false, "1");
+            try
             {
-                empty.Listen();
-                Check("隔离验收目录为空且会话扫描结果为空",
-                    Directory.GetFileSystemEntries(probe.AgentRoot).Length == 0 &&
-                    Directory.GetFileSystemEntries(probe.WebViewRoot).Length == 0 && empty.Scan().Count == 0);
+                Check("手动测试另用独立空目录", probe.Isolated &&
+                    SessionPaths.Under(probe.WebViewRoot, Path.GetTempPath()) &&
+                    !SessionPaths.Same(probe.WebViewRoot, paths.WebViewRoot) &&
+                    Directory.GetFileSystemEntries(probe.WebViewRoot).Length == 0);
             }
-            // Remove only the empty directories created by this probe, never their contents.
-            Directory.Delete(probe.AgentRoot);
-            Directory.Delete(probe.WebViewRoot);
-            Directory.Delete(run);
+            finally { Check("手动测试探针清理", probe.TryCleanup()); }
             bool rejected = false;
-            try { SelectPaths(null, "invalid"); }
+            try { SessionPaths.Select(false, "invalid"); }
             catch (ArgumentException) { rejected = true; }
             Check("无效隔离开关被拒绝", rejected);
         }
@@ -569,20 +572,25 @@ namespace HachiPet
             try
             {
                 LogBrowserWindows("ready", BrowserPid);
-                Log("Windows " + Environment.OSVersion.Version + " x64, WebView2 " + environment.BrowserVersionString);
-                Log("DPI " + Desktop.GetDpiForWindow(Handle) + ", scale " + scale.ToString("P0") + ", work area " + Bounds);
-                Log("HachiPet.exe " + new FileInfo(Application.ExecutablePath).Length + " bytes");
+                Log("Windows " + Environment.OSVersion.Version + " x64, WebView2 " + Diagnostic.VersionNumber(environment.BrowserVersionString));
+                Log("DPI " + Desktop.GetDpiForWindow(Handle) + ", scale " + scale.ToString("P0") + ", work area " + Width + "x" + Height);
                 CheckSessionPaths();
                 Check("十句语音解码", await WaitFor("PET.sound.loaded===10", 10000));
                 await web.ExecuteScriptAsync("PET.mute(true);PET.follow(true);PET.setSize(1);PET.home()");
                 await Task.Delay(1500);
                 Check("收到静音和跟随设置", state.muted && state.follow);
+                BuildMenuItems();
+                await web.ExecuteScriptAsync("PET.skin('human')");
+                Check("换成人形", await WaitFor("PET.cfg.skin==='human'", hostReady: () => state.skin == "human"));
+                CheckSkinMenu("人形", false, "eat", "stretch", "spin", "doze", "game", "magic", "blow");
                 await web.ExecuteScriptAsync("PET.skin('tang')");
                 Check("换到糖猫", await WaitFor("PET.cfg.skin==='tang'", hostReady: () => state.skin == "tang"));
                 await Task.Delay(320);
+                CheckSkinMenu("糖猫玩偶", true, "roll", "slinky", "dance");
                 CheckRoutingGrid("糖猫");
                 await web.ExecuteScriptAsync("PET.skin('anime')");
                 Check("换回原版", await WaitFor("PET.cfg.skin==='anime'", hostReady: () => state.skin == "anime"));
+                CheckSkinMenu("原版", true, "roll", "slinky", "eat", "bath");
                 await MeasureIdle();
                 await ExerciseMouse();
                 await ExerciseBridge();
@@ -590,7 +598,7 @@ namespace HachiPet
                 Log(exitCode == 0 ? "PASS all" : "FAIL see above");
                 Close();
             }
-            catch (Exception ex) { Fail(ex.ToString()); }
+            catch (Exception ex) { Fail(Failure.Exercise, ex); }
         }
 
         private sealed class Usage
@@ -621,31 +629,10 @@ namespace HachiPet
             return values;
         }
 
-        // Exercise the actual watcher and parser without opening personal session files.
-        private static string CreateTestAgentProfile(string output)
-        {
-            string root = Path.Combine(output, "fixtures", Guid.NewGuid().ToString("N"));
-            string claude = Path.Combine(root, ".claude", "projects", "selftest");
-            string codex = Path.Combine(root, ".codex", "sessions",
-                DateTime.Now.ToString("yyyy/MM/dd", System.Globalization.CultureInfo.InvariantCulture));
-            Directory.CreateDirectory(claude);
-            Directory.CreateDirectory(codex);
-            string stamp = DateTime.UtcNow.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
-            File.WriteAllText(Path.Combine(claude, "test-claude.jsonl"),
-                "{\"timestamp\":\"" + stamp + "\",\"type\":\"assistant\",\"message\":{\"stop_reason\":\"end_turn\"}}\n");
-            File.WriteAllText(Path.Combine(codex, "test-codex.jsonl"),
-                "{\"timestamp\":\"" + stamp + "\",\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\"}}\n");
-            return root;
-        }
-
         private async Task MeasureIdle()
         {
-            // Keep the normal two-second polling interval and feed the page an empty list.
-            var fixtures = await Task.Run(() => { watch.Listen(); return watch.Scan(); });
-            Check("独立测试目录的 Claude Code 和 Codex 日志标记", fixtures.Count == 2 &&
-                fixtures.Any(a => a.id == "test-claude" && a.who == "Claude Code" && !a.working) &&
-                fixtures.Any(a => a.id == "test-codex" && a.who == "Codex" && a.working));
-            await Task.Delay(2000); // Exclude the first log scan and let audio suspend.
+            Check("未开启时没有接收器或任务", watch.Empty && watch.PageState() == "[]");
+            await Task.Delay(2000);
             using (var host = Process.GetCurrentProcess())
             {
                 var before = Sample(host.Id);
@@ -653,8 +640,7 @@ namespace HachiPet
                 for (int i = 0; i < 5; i++)
                 {
                     await Task.Delay(2000);
-                    await Task.Run(() => { watch.Listen(); return watch.Scan(); });
-                    await web.ExecuteScriptAsync("PET.agents([])");
+                    UpdateAgents();
                 }
                 var after = Sample(host.Id);
                 double seconds = elapsed.Elapsed.TotalSeconds;

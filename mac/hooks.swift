@@ -1,21 +1,24 @@
-// Optional, only created after this launch's consent. Nothing is written to disk
-// through the FIFO. The hook's only message is an action, a temporary token, time and optional CLI lifetime.
+// Optional, requires explicit one-time consent or a saved request-only grant. Nothing is written to disk
+// through the FIFO. Only anonymous task and scope-control frames reach this receiver.
 import Foundation
 import Darwin
 
-final class AntigravityInput {
+final class HookInput {
+    private let source: Source
+    private let selection: SessionScope
+    private(set) var revoked = false
+    private var finished = [String: Double]()
     private let path: String
     private let inode: ino_t
     private var descriptor: Int32
-    private let lock = NSLock()
     private var fragment = [UInt8]()
     private var turns = [String: Turn]()
 
     private struct Turn {
         let run: AgentRun
         var seen: Double
-        var pid: Int32
-        var birth: UInt64
+        let pid: Int32
+        let birth: UInt64
 
         // Six nominal polls of silence hide an unverified activity indicator.
         // Keep the turn (including its id and start) until Stop or normal expiry.
@@ -41,11 +44,13 @@ final class AntigravityInput {
         }
     }
 
-    init?(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+    init?(source: Source, home: URL, requestOnly: Bool) {
+        selection = SessionScope(requestOnly: requestOnly)
+        self.source = source
         let folder = home.appendingPathComponent("Library/Caches")
         guard folder.resolvingSymlinksInPath().path == home.resolvingSymlinksInPath()
             .appendingPathComponent("Library/Caches").path else { return nil }
-        let path = folder.appendingPathComponent("local.hachipet.ant-v3").path
+        let path = folder.appendingPathComponent("local.hachipet.hooks3." + source.rawValue).path
 
         // Reclaim only an abandoned private FIFO. Never replace a file, link or live reader.
         var info = stat()
@@ -74,10 +79,7 @@ final class AntigravityInput {
 
     deinit { close() }
 
-    // May be called from the UI even while the serial queue is reading other agents.
     func close() {
-        lock.lock()
-        defer { lock.unlock() }
         guard descriptor >= 0 else { return }
         var info = stat()
         if lstat(path, &info) == 0, info.st_ino == inode, Self.isPrivatePipe(info) {
@@ -86,14 +88,18 @@ final class AntigravityInput {
         Darwin.close(descriptor)
         descriptor = -1
         turns.removeAll()
+        finished.removeAll()
         fragment.removeAll()
     }
 
     func scan(now: Double, quiet: Double) -> [AgentRun] {
-        lock.lock()
-        defer { lock.unlock() }
         guard descriptor >= 0 else { return [] }
-        turns = turns.filter { now - $0.value.seen < quiet && $0.value.seen <= now + 2 }
+        revoked = false
+        selection.expire(now)
+        finished = finished.filter { now - $0.value < quiet }
+        for (key, turn) in turns where now - turn.seen >= quiet || turn.seen > now + 2 {
+            retire(key, at: now)
+        }
         var output = [AgentRun]()
         var buffer = [UInt8](repeating: 0, count: 16_384)
         for _ in 0..<4 {
@@ -101,24 +107,36 @@ final class AntigravityInput {
             if count <= 0 { break }
             for byte in buffer.prefix(count) {
                 if byte == 10 {
-                    if fragment.count == 79 { accept(fragment, now: now, quiet: quiet, output: &output) }
+                    if fragment.count == 144 { accept(fragment, now: now, quiet: quiet, output: &output) }
                     fragment.removeAll(keepingCapacity: true)
-                } else if fragment.count < 80 {
+                } else if fragment.count < 145 {
                     fragment.append(byte)
                 }
             }
         }
         // Drain Stop first; a successful one-shot client can already have exited.
-        turns = turns.filter { !$0.value.exited }
+        for (key, turn) in turns where turn.exited { retire(key, at: now) }
         output.append(contentsOf: turns.values.map { $0.snapshot(at: now) })
         return output
+    }
+
+    private func retire(_ key: String, at time: Double) {
+        turns.removeValue(forKey: key)
+        if finished.count >= 512, let oldest = finished.min(by: { $0.value < $1.value }) {
+            finished.removeValue(forKey: oldest.key)
+        }
+        finished[key] = time
     }
 
     private func accept(_ frame: [UInt8], now: Double, quiet: Double, output: inout [AgentRun]) {
         let action = Unicode.Scalar(frame[0])
         let token = frame[1...32]
+        let scope = String(decoding: frame[79...110], as: UTF8.self)
+        let extra = String(decoding: frame[111...142], as: UTF8.self)
+        let verb = String(decoding: frame[143...143], as: UTF8.self)
         let micros = frame[33...48]
         guard token.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+              frame[79...142].allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
               frame[33...78].allSatisfy({ (48...57).contains($0) }),
               let pid = Int32(String(decoding: frame[49...58], as: UTF8.self)),
               let birth = UInt64(String(decoding: frame[59...78], as: UTF8.self)),
@@ -127,31 +145,46 @@ final class AntigravityInput {
         let time = value / 1_000_000
         guard time <= now + 2, now - time < quiet else { return }
         let key = String(decoding: token, as: UTF8.self)
-        if action == "R", let prior = turns[key] {
-            guard time > prior.seen else { return }
-            turns.removeValue(forKey: key)
+        if action == "P" || action == "I" || action == "C" || action == "?" {
+            guard pid == 0 else { return }
+            if selection.control(action, key: key, scope: scope, extra: extra,
+                                 verb: verb, time: time, now: now, path: path) {
+                revoked = true
+                turns.removeAll()
+                output.removeAll()
+            }
+            return
         }
-        if var turn = turns[key] {
+        if action == "S" || action == "X" { selection.ended(key) }
+        guard verb == "-", selection.allows(scope, time: time), source == .ant || pid == 0 else { return }
+        if action == "R" && source == .ant {
+            if let prior = turns[key], time <= prior.seen || time - prior.run.start < 1 { return }
+            if let ended = finished[key], time <= ended { return }
+            finished.removeValue(forKey: key)
+            turns.removeValue(forKey: key)
+        } else if action == "B" && source != .ant {
+            guard turns[key] == nil, finished[key] == nil else { return }
+        } else if var turn = turns[key] {
             guard time >= turn.seen else { return }
             switch action {
-            case "B", "H":
-                if action == "B", pid > 1 {
-                    turn.pid = pid
-                    turn.birth = birth
-                }
+            case "H":
                 turn.seen = time
                 turns[key] = turn
             case "S", "X":
-                turns.removeValue(forKey: key)
-                // Omission cancels silently. Only a confirmed success lasting 45s
-                // by hook timestamps may enter the renderer's completion queue.
-                guard action == "S", time - turn.run.start >= 45 else { return }
-                output.append(AgentRun(id: turn.run.id, who: turn.run.who, start: turn.run.start, working: false))
+                retire(key, at: time)
+                if action == "S", time - turn.run.start >= 45, now - time <= 120 {
+                    output.append(AgentRun(id: turn.run.id, who: source.title,
+                                           start: turn.run.start, working: false, end: time))
+                }
             default: break
             }
-        } else if action == "B" || action == "R", turns.count < 256 {
-            let run = AgentRun(id: UUID().uuidString, who: "Antigravity", start: time, working: true)
-            turns[key] = Turn(run: run, seen: time, pid: pid, birth: birth)
+            return
+        } else {
+            if action == "S" || action == "X" { retire(key, at: time) }
+            return
         }
+        guard turns.count < 256 else { return }
+        let run = AgentRun(id: UUID().uuidString, who: source.title, start: time, working: true)
+        turns[key] = Turn(run: run, seen: time, pid: pid, birth: birth)
     }
 }

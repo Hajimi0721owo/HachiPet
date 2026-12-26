@@ -11,16 +11,19 @@ using System.Threading;
 namespace HachiPet
 {
     // Local to this Windows logon session. No file, network listener or background thread.
-    // Layout shared with tools/antigravity.py: 16-byte salt, uint32 count, 256 x 80-byte frames.
-    internal sealed class AntigravityInput : IDisposable
+    // Layout shared with tools/hachipet_hook.py: 16-byte salt, uint32 count, 256 x 145-byte frames.
+    internal sealed class HookInput : IDisposable
     {
-        private const string Name = @"Local\HachiPet.Ant.v3";
-        private const int Header = 20, Frame = 80, Limit = 256;
+        private readonly Source source;
+        private readonly Dictionary<string, double> finished = new Dictionary<string, double>();
+        private const int Header = 20, Frame = 145, Limit = 256;
         private readonly Mutex gate;
         private readonly MemoryMappedFile map;
         private readonly MemoryMappedViewAccessor view;
         private readonly Dictionary<string, Turn> turns = new Dictionary<string, Turn>();
         private bool closed;
+        private readonly SessionScope selection;
+        internal bool Revoked { get; private set; }
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern SafeProcessHandle OpenProcess(uint access, bool inherit, uint processId);
@@ -35,6 +38,7 @@ namespace HachiPet
         private sealed class Turn
         {
             internal readonly string Id = Guid.NewGuid().ToString("N");
+            internal Source Source;
             internal double Start, Seen;
             internal uint Pid;
             internal long Birth;
@@ -59,26 +63,26 @@ namespace HachiPet
             {
                 var run = Snapshot(true);
                 bool crossedWhileSilent = now - Start >= 45 && Seen - Start < 45;
-                run.Uncertain = Pid == 0 && (now - Seen >= 12 || crossedWhileSilent);
+                if (Pid == 0 && (now - Seen >= 12 || crossedWhileSilent)) run.working = null;
                 return run;
             }
 
-            // PageState rewrites ids in place. Always give it a snapshot.
             internal AgentRun Snapshot(bool working)
             {
-                return new AgentRun { id = Id, who = "Antigravity", start = Start, working = working };
+                return new AgentRun { id = Id, who = AgentWatch.Title(Source), start = Start, working = working };
             }
         }
 
-        public static AntigravityInput Open()
+        public static HookInput Open(Source source, bool requestOnly)
         {
+            string name = @"Local\HachiPet.Hooks3." + source.ToString().ToLowerInvariant();
             try
             {
-                var mutex = new Mutex(false, Name + ".gate");
+                var mutex = new Mutex(false, name + ".gate");
                 try
                 {
-                    var memory = MemoryMappedFile.CreateOrOpen(Name, Header + Limit * Frame);
-                    return new AntigravityInput(memory, mutex);
+                    var memory = MemoryMappedFile.CreateNew(name, Header + Limit * Frame);
+                    return new HookInput(source, memory, mutex, requestOnly);
                 }
                 catch
                 {
@@ -94,8 +98,10 @@ namespace HachiPet
             return null;
         }
 
-        internal AntigravityInput(MemoryMappedFile map, Mutex mutex)
+        internal HookInput(Source source, MemoryMappedFile map, Mutex mutex, bool requestOnly, Action<string, string> answer = null)
         {
+            this.source = source;
+            selection = new SessionScope(source, answer, requestOnly);
             this.map = map;
             gate = mutex;
             try
@@ -134,6 +140,7 @@ namespace HachiPet
                 map.Dispose();
                 gate.Dispose();
                 turns.Clear();
+                finished.Clear();
             }
         }
 
@@ -142,10 +149,14 @@ namespace HachiPet
             lock (turns)
             {
                 if (closed) return;
+                Revoked = false;
+                selection.Expire(now);
+                foreach (string key in new List<string>(finished.Keys))
+                    if (now - finished[key] >= 660) finished.Remove(key);
                 foreach (string key in new List<string>(turns.Keys))
                 {
                     double age = now - turns[key].Seen;
-                    if (age >= 660 || age < -2) turns.Remove(key);
+                    if (age >= 660 || age < -2) Retire(key, now);
                 }
                 bool drained = Enter(0);
                 if (drained)
@@ -167,17 +178,31 @@ namespace HachiPet
                 foreach (var key in new List<string>(turns.Keys))
                 {
                     Turn turn = turns[key];
-                    if (drained && turn.HasExited()) turns.Remove(key);
+                    if (drained && turn.HasExited()) Retire(key, now);
                     else output.Add(turn.Activity(now));
                 }
             }
         }
 
+        private void Retire(string key, double time)
+        {
+            turns.Remove(key);
+            if (finished.Count >= 512)
+            {
+                string oldest = null;
+                foreach (var pair in finished)
+                    if (oldest == null || pair.Value < finished[oldest]) oldest = pair.Key;
+                finished.Remove(oldest);
+            }
+            finished[key] = time;
+        }
+
         private void Accept(byte[] frame, List<AgentRun> output, double now)
         {
-            if (frame[79] != '\n') return;
-            for (int i = 1; i <= 32; i++)
+            if (frame[144] != '\n') return;
+            for (int i = 1; i <= 142; i++)
             {
+                if (i >= 33 && i < 79) continue;
                 byte digit = frame[i];
                 if (!(digit >= '0' && digit <= '9') && !(digit >= 'a' && digit <= 'f')) return;
             }
@@ -193,36 +218,59 @@ namespace HachiPet
             double time = micros / 1000000.0;
             if (time > now + 2 || now - time >= 660) return;
             string key = Encoding.ASCII.GetString(frame, 1, 32);
-            Turn turn;
-            if (frame[0] == 'R' && turns.TryGetValue(key, out turn))
+            string scope = Encoding.ASCII.GetString(frame, 79, 32);
+            char action = (char)frame[0], verb = (char)frame[143];
+            if (action == 'P' || action == 'I' || action == 'C' || action == '?')
             {
-                if (time <= turn.Seen) return;
+                if (pid != 0) return;
+                string extra = Encoding.ASCII.GetString(frame, 111, 32);
+                if (selection.Control(action, key, scope, extra, verb, time, now))
+                {
+                    Revoked = true;
+                    turns.Clear();
+                    output.RemoveAll(row => row.who == AgentWatch.Title(source));
+                }
+                return;
+            }
+            if (action == 'S' || action == 'X') selection.Ended(key);
+            if (verb != '-' || !selection.Allows(scope, time)) return;
+            Turn turn;
+            if (source != Source.Ant && pid != 0) return;
+            if (frame[0] == 'R' && source == Source.Ant)
+            {
+                if (turns.TryGetValue(key, out turn) && (time <= turn.Seen || time - turn.Start < 1)) return;
+                double ended;
+                if (finished.TryGetValue(key, out ended) && time <= ended) return;
+                finished.Remove(key);
                 turns.Remove(key);
             }
-            if (turns.TryGetValue(key, out turn))
+            else if (frame[0] == 'B' && source != Source.Ant)
+            {
+                if (turns.ContainsKey(key) || finished.ContainsKey(key)) return;
+            }
+            else if (turns.TryGetValue(key, out turn))
             {
                 if (time < turn.Seen) return;
-                if (frame[0] == 'B' || frame[0] == 'H')
-                {
-                    if (frame[0] == 'B' && pid > 1)
-                    {
-                        turn.Pid = pid;
-                        turn.Birth = birth;
-                    }
-                    turn.Seen = time;
-                }
+                if (frame[0] == 'H') turn.Seen = time;
                 else if (frame[0] == 'S' || frame[0] == 'X')
                 {
-                    // Preserve this edge even if the next turn starts before the next poll.
-                    turns.Remove(key);
-                    if (frame[0] == 'S' && time - turn.Start >= 45)
-                        output.Add(turn.Snapshot(false));
+                    Retire(key, time);
+                    if (frame[0] == 'S' && time - turn.Start >= 45 && now - time <= 120)
+                    {
+                        var completed = turn.Snapshot(false);
+                        completed.End = time;
+                        output.Add(completed);
+                    }
                 }
+                return;
             }
-            else if ((frame[0] == 'B' || frame[0] == 'R') && turns.Count < Limit)
+            else
             {
-                turns[key] = new Turn { Start = time, Seen = time, Pid = pid, Birth = birth };
+                if (frame[0] == 'S' || frame[0] == 'X') Retire(key, time);
+                return;
             }
+            if (turns.Count < Limit)
+                turns[key] = new Turn { Source = source, Start = time, Seen = time, Pid = pid, Birth = birth };
         }
     }
 }

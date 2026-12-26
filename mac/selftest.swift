@@ -22,14 +22,19 @@ import WebKit
     func num(_ s: String) async -> Double { (await js(s) as? NSNumber)?.doubleValue ?? .nan }
     func look() async -> String { await js("PET.look()") as? String ?? "?" }
 
-    check("默认无会话观察", app.watch == nil)
+    check("默认无会话观察", app.watch.empty)
     await wait(1.5)
     let snd = await js("PET.sound.state+' '+PET.sound.loaded") as? String ?? "?"; check("台词齐", snd.hasSuffix(" 10"), snd)
+    if part == "smoke" {
+        let idle = await js("!PET.sound.on && PET.cfg.skin==='anime' && PET.body.mode==='sit'") as? Bool
+        check("启动后默认静音、原版坐好", app.ready && !app.gaveUp && idle == true, "载入次数 \(app.load)")
+        exit(bad == 0 ? 0 : 1)
+    }
     _ = await js("PET.mute(true);PET.setSize(1);PET.skin('anime');PET.home()"); await wait(0.8)
     var now = Date().timeIntervalSince1970
-    func agents(_ l: [(String, Double, Bool)]) async { _ = await js("PET.agents([" + l.enumerated().map { "{id:'\($0)',who:'\($1.0)',start:\(now - $1.1),working:\($1.2)}" }.joined(separator: ",") + "])") }
+    func agents(_ l: [(String, Double, Bool)]) async { _ = await js("PET.agents([" + l.enumerated().map { "{id:'\($0)',who:'\($1.0)',start:\(now - $1.1),working:\($1.2),end:Date.now()/1000}" }.joined(separator: ",") + "])") }
     // 用窗口内的合成拖拽覆盖完整事件链；同一轮再次推送工作状态，不能把她叫起来。
-    for skin in ["anime", "tang"] {
+    for skin in part == "human" || part == "mem" ? [] : ["anime", "tang"] {
         _ = await js("PET.skin('\(skin)')")
         _ = await js("PET.grow('little'); PET.user(0,false); PET.home()")
         await agents([("Codex", 500, true), ("Claude Code", 200, true)])
@@ -54,10 +59,15 @@ import WebKit
         await shot("14_下拖收起_\(skin)")
     }
     if part == "tuck" { exit(bad == 0 ? 0 : 1) }
+    if part == "mem" { await danceHold(app); exit(0) }
+    if part == "menu" { await menuTest(app) { check($0, $1, $2) }; exit(bad == 0 ? 0 : 1) }
     _ = await js("PET.agents([]); PET.grow('little'); PET.skin('anime'); PET.home()")
     await wait(0.8)
-    if part != "play" { await shellTest(app, check, shot, agents) }
-    if part != "shell" {
+    if part == "all" || part == "human" { await humanTest(app, { check($0, $1, $2) }, shot); if part == "human" { exit(bad == 0 ? 0 : 1) } }
+    if part == "all" || part == "dance" { await danceTest(app, { check($0, $1, $2) }, shot); if part == "dance" { exit(bad == 0 ? 0 : 1) } }
+    if part != "play" && part != "acts" { await shellTest(app, check, shot, agents) }
+    let tall = "PET.body.size/PET.body.dim.nat"
+    if part != "shell" && part != "acts" {
     await shot("1_坐")
     let x = await num("PET.body.F.x"), y = H - 70
     check("命中区只盖住她", app.hits(CGPoint(x: x, y: y)) && !app.hits(CGPoint(x: x, y: 200)) && !app.hits(CGPoint(x: 100, y: y)), "\(app.rects)")
@@ -66,12 +76,22 @@ import WebKit
     send(.leftMouseDown, x, y)
     for i in 1...30 { send(.leftMouseDragged, x, y - Double(i) * 12); await wait(0.016) }
     await wait(0.6); let r1 = await num("PET.ratio()"); check("拎起来变长条", await look() == "noodle_held", "\(r1)"); await shot("2_拎")
-    for i in 1...30 { send(.leftMouseDragged, x - Double(i) * 6, y - 360 - Double(i) * 11); await wait(0.016) }
-    await wait(0.6); let r2 = await num("PET.ratio()"); check("越拉越长", r2 > r1 + 0.5, "\(r2)"); await shot("3_超长")
+    check("提起来脚就离地", await num("PET.body.floor-PET.body.F.y") > 20)
+    for i in 1...6 { send(.leftMouseDragged, x - Double(i) * 30, y - 360 - Double(i) * 55); await wait(0.016) }                   // 猛地一拉：靠脚的惯性拉长，过一会儿自己缩回来
+    var r2 = 0.0; for i in 0..<20 { let r = await num("PET.ratio()"); if r > r2 { r2 = r }; if i == 4 { await shot("3_超长") }; await wait(0.016) }; check("猛地一拉：拉得更长", r2 > r1 + 0.5, "\(r1) → \(r2)")
+    await wait(1); let r3 = await num("PET.ratio()"); check("举着不动：自己缩回来", r3 < r2 - 0.4, "\(r3)")
     send(.leftMouseUp, x - 180, y - 690); await wait(0.1); check("松手先愣住", await look() == "noodle_free"); await shot("4_松手")
     await wait(1.6); check("弹回来坐好", await js("PET.body.mode") as? String == "sit"); await shot("5_坐回")
+    // 坐着横拖：贴着地滑；甩出去接着滑、撞边弹回来；命中框跟着走
+    for skin in ["anime", "tang", "human"] {
+        _ = await js("PET.skin('\(skin)')"); await wait(0.8); _ = await js("PET.brain.home=false;PET.home();PET.body.F.x=500"); await wait(0.3)
+        send(.leftMouseDown, 500, y); for i in 1...14 { send(.leftMouseDragged, 500 + Double(i) * 30, y); await wait(0.016) }
+        let slid = await js("PET.body.mode+' '+PET.body.planted") as? String, sx = await num("PET.body.F.x"); check("\(skin) 横着拖：贴着地滑，不变长条", slid == "sit true" && sx > 700, "\(slid ?? "?") \(sx)")
+        send(.leftMouseUp, 920, y); await wait(0.25); let mx = await num("PET.body.F.x"); await wait(0.03); check("\(skin) 甩出去接着滑，命中框跟着走", mx > sx + 80 && !app.hits(CGPoint(x: 500, y: y)) && app.rects.contains { abs($0.midX - mx) < 120 }, "\(sx) → \(mx)")
+        _ = await js("PET.brain.home=false;PET.home()"); await wait(0.3)
+    }
+    _ = await js("PET.skin('anime')"); await wait(0.8); _ = await js("PET.home()")
 
-    let tall = "PET.body.size/PET.body.dim.nat"
     // 从这组任务开始计时，避免前面测试的耗时让 30 秒的短任务跨过 45 秒起身线。
     now = Date().timeIntervalSince1970
     _ = await js("PET.grow('little');PET.user(0,false);PET.home();PET.pointer(40,40)"); await agents([("Claude Code", 30, true)]); await wait(0.5); check("刚开工先不动", await js("PET.body.mode") as? String == "sit")
@@ -87,8 +107,17 @@ import WebKit
     check("一动键鼠：2 秒内收回", took < 2, String(format: "%.2f 秒", took)); await wait(0.2); await shot("8_收回")
     let hx = await num("PET.body.H.x"), hy = await num("PET.body.H.y-50"); send(.leftMouseDown, hx, hy); await wait(0.05); send(.leftMouseUp, hx, hy); await wait(1)
     check("点一下头：坐下，这一轮不长了", await js("PET.body.mode+' '+PET.brain.tucked") as? String == "sit true")
-    await agents([("Claude Code", 9000, false), ("Codex", 300, false)]); await wait(7)
-    check("收工报信", await js("PET.body.mode+document.getElementById('say').className") as? String == "sitpill on", await js("document.getElementById('say').textContent") as? String ?? ""); await shot("8_报信")
+    await agents([("Claude Code", 9000, false), ("Codex", 300, false)])
+    // Mirror the native timer. Empty polls still sync the page clock when rendering slows.
+    for _ in 0..<3 {
+        await wait(2)
+        await agents([])
+    }
+    await wait(1)
+    let bubble = await js("document.getElementById('say').textContent") as? String ?? ""
+    let visible = await js("PET.body.mode+document.getElementById('say').className") as? String
+    check("收工报信", visible == "sitpill on" && bubble.hasPrefix("2 件活干完啦！"), bubble)
+    await shot("8_报信")
     // 按住头拖：还是拎
     _ = await js("PET.brain.fold=null;PET.brain.cool=0"); await agents([("Codex", 500, true)]); await wait(2.5); let kx = await num("PET.body.H.x"), ky = await num("PET.body.H.y-50")
     send(.leftMouseDown, kx, ky); for i in 1...20 { send(.leftMouseDragged, kx - Double(i) * 8, ky - Double(i) * 10); await wait(0.016) }; await wait(0.2); check("站着时按住拖：拎起来", await js("PET.body.mode") as? String == "held"); send(.leftMouseUp, kx - 160, ky - 200); await wait(1)
@@ -99,6 +128,25 @@ import WebKit
     for _ in 1...40 where await num("PET.brain.hug") <= 0 { await wait(0.1) }
     await wait(1.0); check("抓到抱住", await look() == "sit_hug"); await shot("10_抱住")
     _ = await js("PET.toy(false);PET.brain.hug=0;PET.brain.last=null;PET.brain.idle=9999"); await wait(0.6); check("闲久了睡着", await look() == "sit_sleep"); await shot("11_睡觉")
+    }
+    if part != "shell" && part != "play" {
+    // 没有 Agent，走开也偷偷长；一回来就缩回去坐下
+    _ = await js("PET.brain.wake();PET.brain.cool=0;PET.brain.fun=999;PET.agents([]);PET.home();PET.user(600,false)"); await wait(1.5); let s1 = await num(tall); await wait(1.5); let s2 = await num(tall)
+    check("没有 Agent，走开也偷偷长，不戴工作眼镜", await look() == "noodle_free" && s2 > s1 + 0.02, "\(s1) → \(s2)"); await shot("12_偷偷长")
+    // 她的钟和真实的钟一起记：透明的自测窗口可能被系统降频，光看秒数会冤枉她
+    _ = await js("PET.user(0,false)"); let c0 = Date(), b0 = await num("PET.brain.t")
+    for _ in 1...150 { if await js("PET.body.mode") as? String == "sit" { break }; await wait(0.1) }
+    let real = Date().timeIntervalSince(c0), hers = await num("PET.brain.t") - b0
+    check("回来了：缩回去坐下", await js("PET.body.mode") as? String == "sit" && hers < 5, String(format: "她的钟 %.1f 秒，真实 %.1f 秒 ", hers, real) + (await js("[PET.body.mode,PET.brain.last,PET.brain.gone,PET.brain.still,document.hidden].join(' ')") as? String ?? "?"))
+    // 小动作：真的加载贴图、真的演完
+    for (name, looks) in [("roll", ["noodle_free"]), ("slinky", ["noodle_reach", "hang"]), ("eat", ["eat_a", "eat_b", "eat_c"]), ("bath", ["bath_a", "bath_b"])] {
+        for _ in 1...60 where await js("PET.body.planted&&!PET.brain.home") as? Bool != true { await wait(0.1) }
+        _ = await js("void PET.act('\(name)')"); var seen = Set<String>(), t = 0.0, began = false
+        while t < 16 { await wait(0.1); t += 0.1; seen.insert(await look()); let on = await js("PET.body.mode==='act'||PET.brain.busy===true") as? Bool == true; if on { began = true } else if began { break }; if abs(t - 2.4) < 0.05 { await shot("13_\(name)") } }
+        let seated = await js("PET.body.mode") as? String == "sit"
+        check("小动作 \(name)", began && t < 15 && looks.allSatisfy { seen.contains($0) } && seated, String(format: "%.1f 秒 ", t) + seen.sorted().joined(separator: " "))
+    }
+    await menuTest(app) { check($0, $1, $2) }
     }
     exit(bad == 0 ? 0 : 1)
 }

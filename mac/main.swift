@@ -1,5 +1,5 @@
 // 哈基米桌宠 · macOS 外壳：一块透明窗口 + 网页渲染，只有点到她身上时才接鼠标
-// 和网页怎么对话见 BRIDGE.md；看 Agent 在 agents.swift，菜单在 menu.swift，屏幕和全屏在 screens.swift，人在不在在 presence.swift
+// 和网页怎么对话见 BRIDGE.md；开网页和没起来时重来在 startup.swift，看 Agent 在 agents.swift，菜单在 menu.swift，屏幕和全屏在 screens.swift，人在不在在 presence.swift
 import AppKit
 import WebKit
 
@@ -7,6 +7,9 @@ final class Files: NSObject, WKURLSchemeHandler {          // pet:// → 包里�
     let root = Bundle.main.resourceURL!.appendingPathComponent("web").standardizedFileURL
     let types = ["html": "text/html", "js": "text/javascript", "json": "application/json", "png": "image/png", "m4a": "audio/mp4"]
     func webView(_ w: WKWebView, start t: WKURLSchemeTask) {
+        #if SELFTEST
+        if hang(t) { return }
+        #endif
         let u = t.request.url!, f = root.appendingPathComponent(u.path).standardizedFileURL.resolvingSymlinksInPath()
         guard u.host == "app", f.path.hasPrefix(root.resolvingSymlinksInPath().path + "/"), let d = try? Data(contentsOf: f) else { t.didFailWithError(URLError(.fileDoesNotExist)); return }
         t.didReceive(HTTPURLResponse(url: u, statusCode: 200, httpVersion: nil, headerFields:
@@ -20,18 +23,18 @@ final class PetView: WKWebView { override func acceptsFirstMouse(for e: NSEvent?
 
 final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
     var win: NSPanel!, web: PetView!, item: NSStatusItem!, rects: [CGRect] = []
-    let menu = NSMenu(), queue = DispatchQueue(label: "agents", qos: .utility)
+    let menu = NSMenu()
     var state: [String: Any] = [:], wantPointer = false, every = 0.016, sentAt = 0.0, sentP = CGPoint.zero, seenP = CGPoint.zero, movedAt = 0.0, timer: Timer?
     var hiddenByUser = false, hiddenByFull = false, fullSeen = 0, fakeArea: NSRect?, idleTold = (0.0, 0.0), film = false, filmTold = false
-    var watch: AgentWatch?
-    private var lastState = ""
-    private var lastSent = 0.0
-    private var scanning = false
+    var config: WKWebViewConfiguration!, ready = false, tries = 0, load = 0, gaveUp = false, note: NSView?, waits = App.waits      // 见 startup.swift
     #if SELFTEST
+    let watch = AgentWatch()
     let testing = true
     #else
+    let watch = AgentWatch(memory: .local())
     let testing = false
     #endif
+    var waitMenu: WaitMenu?
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -45,25 +48,21 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         c.userContentController.add(self, name: "pet")
         c.mediaTypesRequiringUserActionForPlayback = []
         if testing { c.websiteDataStore = .nonPersistent() }                 // 测试用一次性的存储，碰不到你的设置和纪录
-        web = PetView(frame: .zero, configuration: c)
-        web.navigationDelegate = self
-        web.setValue(false, forKey: "drawsBackground")
+        config = c
         win = NSPanel(contentRect: area(), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         win.isOpaque = false; win.backgroundColor = .clear; win.hasShadow = false; win.hidesOnDeactivate = false
         win.level = .floating; win.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenNone]
-        win.ignoresMouseEvents = true; win.contentView = web
-        if testing {
-            win.alphaValue = 0
-            if web.responds(to: NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")) {
-                web.setValue(false, forKey: "windowOcclusionDetectionEnabled")
-            }
-        }
+        win.ignoresMouseEvents = true
+        if testing { win.alphaValue = 0 }
         win.orderFrontRegardless()
-        web.load(URLRequest(url: URL(string: "pet://app/index.html")!))
+        loadPage()
         if !testing { buildMenu(); poll() }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.settle()
         }
+        #if SELFTEST
+        if startTesting { Task { @MainActor in await startTest(self, CommandLine.arguments[2]) } }
+        #endif
     }
     func hits(_ p: CGPoint) -> Bool { rects.contains { $0.contains(p) } }
 
@@ -90,7 +89,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         let through = !hits(p); if win.ignoresMouseEvents != through { win.ignoresMouseEvents = through }
     }
     func userContentController(_ u: WKUserContentController, didReceive m: WKScriptMessage) {
-        guard m.frameInfo.isMainFrame, m.frameInfo.request.url?.scheme == "pet",
+        guard m.webView === web, m.frameInfo.isMainFrame, m.frameInfo.request.url?.scheme == "pet",
               m.frameInfo.request.url?.host == "app", let b = m.body as? [String: Any], let t = b["type"] as? String else { return }
         switch t {
         case "hit":
@@ -99,11 +98,14 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         case "want": wantPointer = b["pointer"] as? Bool ?? false; every = max(16, b["every"] as? Double ?? 16) / 1000; track()
         case "state": state = b
         case "menu": menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        case "failed": pageFailed()
         case "ready":
+            pageReady(); idleTold = (0, 0); filmTold = false      // 新网页什么都还不知道，从头告诉它
             #if SELFTEST
+            if startTesting { return }
             let args = CommandLine.arguments
-            guard args.count == 3, args[1] == "--selftest" else { exit(2) }
-            Task { @MainActor in await selfTest(self, args[2], "all") }
+            guard args.count == 3 || args.count == 4, args[1] == "--selftest" else { exit(2) }
+            Task { @MainActor in await selfTest(self, args[2], args.count == 4 ? args[3] : "all") }
             #else
             startTimer()
             #endif
@@ -113,26 +115,18 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
 
     func js(_ s: String) { web.evaluateJavaScript(s) }
 
-    func applicationWillTerminate(_ notification: Notification) {
-        watch?.ant?.close()
-    }
+    func applicationWillTerminate(_ notification: Notification) { watch.shutdown() }
 
-    func setObservation(_ enabled: Bool) {
-        guard !testing, enabled != (watch != nil) else { return }
-        if enabled {
-            let active = AgentWatch(ant: AntigravityInput())
-            idleTold = (0, 0)
-            watch = active
-            let serial = queue
-            queue.async { active.listen(serial) }
-            refresh()
-        } else if let active = watch {
-            active.ant?.close()
-            watch = nil
-            lastState = ""
-            queue.async { active.stop() }
+    func observationChanged(stopped: Source?) {
+        if watch.empty {
             js("PET.stopAgents()")
-            js("PET.user(0,false)")
+            idleTold = (0, 0)
+            film = false
+        } else if let stopped = stopped {
+            js("PET.stopAgents('\(stopped.title)')")
+        } else {
+            checkFilm()
+            checkIdle(ProcessInfo.processInfo.systemUptime)
         }
     }
 
@@ -146,22 +140,11 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     func refresh() {
         settle()
         checkFullscreen()
-        guard let active = watch, !scanning else { return }
+        guard !watch.empty else { return }
         checkFilm()
-        scanning = true
-        queue.async {
-            let state = active.pageState()
-            DispatchQueue.main.async {
-                self.scanning = false
-                guard active === self.watch else { return }
-                let now = ProcessInfo.processInfo.systemUptime
-                // Antigravity waits for a fresh active sample at the 45-second boundary.
-                if self.lastState == state && now - self.lastSent < 30 && !state.contains("Antigravity") { return }
-                self.lastState = state
-                self.lastSent = now
-                self.js("PET.agents(\(state))")
-            }
-        }
+        // Local nonblocking FIFOs. Keep delivery and menu actions in the same order.
+        let rows = watch.pageState { self.observationChanged(stopped: $0) }
+        js("PET.agents(\(rows))")
     }
 }
 

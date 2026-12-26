@@ -11,6 +11,9 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 
+[assembly: System.Reflection.AssemblyVersion("0.4.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.4.0.0")]
+
 namespace HachiPet
 {
     internal sealed class BridgeMessage
@@ -23,6 +26,8 @@ namespace HachiPet
         public bool muted { get; set; }
         public string skin { get; set; }
         public string grow { get; set; }
+        public bool? @long { get; set; }
+        public string[] acts { get; set; }
         public bool follow { get; set; }
         public bool toy { get; set; }
         public bool asleep { get; set; }
@@ -42,7 +47,7 @@ namespace HachiPet
         private Blockage previousBlock;
         private bool repairAttempted;
         private int routingRepairs;
-        private AgentWatch watch;
+        private readonly AgentWatch watch;
         private readonly Timer idleTimer = new Timer { Interval = 400 };
 
         [StructLayout(LayoutKind.Sequential)]
@@ -57,7 +62,7 @@ namespace HachiPet
 
         private void UpdateIdle()
         {
-            if (watch == null || closing) return;
+            if (watch.Empty || closing) return;
             var info = new LastInput { size = (uint)Marshal.SizeOf(typeof(LastInput)) };
             if (!GetLastInputInfo(ref info)) return;
             uint elapsed = unchecked((uint)Environment.TickCount - info.tick);
@@ -66,6 +71,7 @@ namespace HachiPet
         private readonly JavaScriptSerializer json = new JavaScriptSerializer();
         private readonly ContextMenuStrip menu = new ContextMenuStrip();
         private readonly NotifyIcon tray = new NotifyIcon();
+        private Action syncMenu;
         private BridgeMessage state = new BridgeMessage { follow = true };
         private CoreWebView2Environment environment;
         private CoreWebView2CompositionController controller;
@@ -73,113 +79,99 @@ namespace HachiPet
         private Composition composition;
         private MouseWindow mouse;
         private double scale;
-        private bool ready, wantPointer, scanning, sendingPointer, closing;
+        private bool ready, wantPointer, sendingPointer, closing;
         private Point? lastPointer;
         private int exitCode;
+
+        private bool resourcesClosed, waitingForExit;
 
         [STAThread]
         private static int Main(string[] args)
         {
 #if SELFTEST
             if (args.Length != 2 || args[0] != "--selftest") return 2;
-            string path = args.Length == 2 ? Path.GetFullPath(args[1]) : null;
-            if (path != null)
+            string path;
+            try
             {
-                Directory.CreateDirectory(path);
-                File.WriteAllText(Path.Combine(path, "selftest.txt"), "Starting HachiPet" + Environment.NewLine);
-                return Run(path);
+                path = SessionPaths.PrepareResults(args[1], AppDomain.CurrentDomain.BaseDirectory,
+                    SessionPaths.LocalProfile);
             }
+            catch (Exception) { return 5; } // No trusted output yet.
+            return Run(path);
 #else
             if (args.Length != 0) return 2;
+            try
+            {
+                // Keep the handle alive for the interactive session. Tests never take this lock.
+                bool created;
+                using (var instance = new System.Threading.Mutex(false, @"Local\HachiPet.Community", out created))
+                {
+                    if (!created) return 0;
+                    return Run(null);
+                }
+            }
+            catch (Exception ex)
+            {
+                Report(null, Failure.Startup, ex);
+                return 3;
+            }
 #endif
-            // Keep the named handle alive for the entire interactive session.
-            // Self-tests use their own profile and never take this lock.
-            bool created;
-            using (var instance = new System.Threading.Mutex(false, @"Local\HachiPet.Community", out created))
+        }
+
+        private static void AppendResult(string path, string line)
+        {
+            try { File.AppendAllText(Path.Combine(path, "selftest.txt"), line + Environment.NewLine); }
+            catch (Exception) { } // Preserve the exit code if the results directory is unavailable.
+        }
+
+        private static void Report(string path, Failure stage, Exception error)
+        {
+            string code = Diagnostic.Error(stage, error);
+            if (path != null) AppendResult(path, "FAIL " + code);
+            else
             {
-                if (!created) return 0;
-                return Run(null);
+                string hint = stage == Failure.Runtime ? "请检查 WebView2 Runtime。" :
+                    stage == Failure.Profile ? "请检查测试开关、临时目录及权限。" : "请检查程序文件和运行环境。";
+                MessageBox.Show(hint + Environment.NewLine + code, "哈基米桌宠",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
-        }
-
-        private sealed class SessionPaths
-        {
-            internal readonly string AgentRoot, WebViewRoot;
-            internal readonly bool Isolated;
-
-            internal SessionPaths(string agents, string webView, bool isolated)
-            {
-                AgentRoot = agents;
-                WebViewRoot = webView;
-                Isolated = isolated;
-            }
-        }
-
-        private static string TestDirectory(string parent, string name)
-        {
-            var dir = Directory.CreateDirectory(Path.Combine(parent, name));
-            if ((dir.Attributes & FileAttributes.ReparsePoint) != 0)
-                throw new IOException("测试目录不能是链接或联接点。");
-            return dir.FullName;
-        }
-
-        private static SessionPaths SelectPaths(string shots, string testMode)
-        {
-            string app = AppDomain.CurrentDomain.BaseDirectory;
-            // The automated test always owns its fixtures, even if the switch is inherited.
-#if SELFTEST
-            if (shots != null)
-                return new SessionPaths(CreateTestAgentProfile(shots), TestDirectory(app, "test-profile"), true);
-#endif
-            if (testMode == "1")
-            {
-                // Never reuse a previous interactive test's logs or browser state.
-                string run = TestDirectory(app, "manual-test-" + Guid.NewGuid().ToString("N"));
-                if (Directory.GetFileSystemEntries(run).Length != 0)
-                    throw new IOException("隔离测试目录必须为空。");
-                return new SessionPaths(TestDirectory(run, "agents"), TestDirectory(run, "webview2"), true);
-            }
-            if (!string.IsNullOrEmpty(testMode) && testMode != "0")
-                throw new ArgumentException("HACHIPET_TEST_MODE 仅接受 0 或 1。");
-            return new SessionPaths(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HachiPetCommunity", "profile"), false);
-        }
-
-        private static bool SameDirectory(string actual, string expected)
-        {
-            return !string.IsNullOrEmpty(actual) &&
-                string.Equals(Path.GetFullPath(actual).TrimEnd(Path.DirectorySeparatorChar),
-                    Path.GetFullPath(expected).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
         }
 
         private static int Run(string path)
         {
-            SessionPaths selected;
+            SessionPaths selected = null;
+            Failure stage = Failure.Profile;
             try
             {
-                selected = SelectPaths(path, Environment.GetEnvironmentVariable("HACHIPET_TEST_MODE"));
+                selected = SessionPaths.Select(path != null, Environment.GetEnvironmentVariable("HACHIPET_TEST_MODE"));
                 if (selected.Isolated)
+                {
                     Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", selected.WebViewRoot,
                         EnvironmentVariableTarget.Process);
+                    selected.VerifyFolder(Environment.GetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER"));
+                }
+                stage = Failure.Startup;
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                using (var app = new Pet(path, selected))
+                {
+                    Application.ThreadException += delegate(object sender, System.Threading.ThreadExceptionEventArgs e)
+                    {
+                        app.Fail(Failure.UI, e.Exception);
+                    };
+                    Application.Run(app);
+                    return app.exitCode;
+                }
             }
             catch (Exception ex)
             {
-                // No fallback to the user profile if isolated setup fails.
-                if (path != null)
-                    File.AppendAllText(Path.Combine(path, "selftest.txt"), "FAIL " + ex.Message + Environment.NewLine);
-                else MessageBox.Show(ex.Message, "哈基米桌宠", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Report(path, stage, ex);
                 return 3;
             }
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            using (var app = new Pet(path, selected))
+            finally
             {
-                Application.ThreadException += delegate(object sender, System.Threading.ThreadExceptionEventArgs e)
-                {
-                    app.Fail(e.Exception.Message);
-                };
-                Application.Run(app);
-                return app.exitCode;
+                if (selected != null && !selected.TryCleanup() && path != null)
+                    AppendResult(path, "WARN TEMP_RETAINED");
             }
         }
 
@@ -187,12 +179,13 @@ namespace HachiPet
         {
             shots = path;
             paths = selected;
-            if (shots != null) watch = new AgentWatch(paths.AgentRoot);
+            watch = paths.Isolated ? new AgentWatch((source, requestOnly) => null)
+                : new AgentWatch(HookInput.Open, new RequestMemory());
             routingGuard.Tick += delegate { CheckRouting(); };
             idleTimer.Tick += delegate { UpdateIdle(); };
             Text = "哈基米桌宠";
             Bounds = Desktop.WorkArea();
-            watchdog.Tick += delegate { Fail("等待 WebView2、网页 ready 或自测超时。"); };
+            watchdog.Tick += delegate { Fail(Failure.Timeout); };
             agents.Tick += delegate { UpdateAgents(); };
             pointer.Tick += delegate { SendPointer(); };
         }
@@ -223,14 +216,16 @@ namespace HachiPet
                 CoreWebView2Environment.SetLoaderDllFolderPath(AppDomain.CurrentDomain.BaseDirectory);
                 var options = new CoreWebView2EnvironmentOptions();
                 options.AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required";
+                paths.StartingBrowser();
                 environment = await CoreWebView2Environment.CreateAsync(null, paths.WebViewRoot, options);
+                if (paths.Isolated) environment.BrowserProcessExited += delegate { paths.BrowserExited(); };
                 if (closing) return;
-                if (!SameDirectory(environment.UserDataFolder, paths.WebViewRoot))
-                    throw new InvalidOperationException("WebView2 未使用指定的隔离目录，已停止。");
+                paths.VerifyFolder(environment.UserDataFolder);
                 var controllerOptions = environment.CreateCoreWebView2ControllerOptions();
-                controllerOptions.IsInPrivateModeEnabled = shots != null;
+                controllerOptions.IsInPrivateModeEnabled = paths.Isolated;
                 controller = await environment.CreateCoreWebView2CompositionControllerAsync(Handle, controllerOptions);
                 if (closing) { controller.Close(); return; }
+                if (paths.Isolated) paths.VerifyPrivate(controller.CoreWebView2.Profile.IsInPrivateModeEnabled);
                 controller.DefaultBackgroundColor = Color.FromArgb(0, 0, 0, 0);
                 controller.ShouldDetectMonitorScaleChanges = false;
                 controller.BoundsMode = CoreWebView2BoundsMode.UseRawPixels;
@@ -264,8 +259,8 @@ namespace HachiPet
                 web.NavigationCompleted += delegate { CheckBrowserAfterLayout(); };
                 web.Navigate(Page);
             }
-            catch (WebView2RuntimeNotFoundException) { Fail("未找到 Microsoft Edge WebView2 Runtime。"); }
-            catch (Exception ex) { Fail(shots == null ? ex.Message : ex.ToString()); }
+            catch (WebView2RuntimeNotFoundException) { Fail(Failure.Runtime); }
+            catch (Exception ex) { Fail(Failure.Browser, ex); }
         }
 
         // Never reuse a PID from a previous WebView after shutdown or a browser crash.
@@ -326,7 +321,17 @@ namespace HachiPet
                 new Point(area.Left + insetX, area.Top + insetY),
                 new Point(area.Right - insetX, area.Bottom - insetY),
                 new Point(area.Right - insetX, area.Top + insetY),
-                new Point(area.Left + insetX, area.Bottom - insetY)
+                new Point(area.Left + insetX, area.Bottom - insetY),
+                // A browser viewport may be behind foreground windows except for a
+                // narrow edge. Still require two hits on the same verified root.
+                new Point(area.Left + insetX, area.Top + 2),
+                new Point(area.Right - insetX, area.Top + 2),
+                new Point(area.Left + insetX, area.Bottom - 3),
+                new Point(area.Right - insetX, area.Bottom - 3),
+                new Point(area.Left + 2, area.Top + insetY),
+                new Point(area.Left + 2, area.Bottom - insetY),
+                new Point(area.Right - 3, area.Top + insetY),
+                new Point(area.Right - 3, area.Bottom - insetY)
             };
 
             // A lost native region can block just one small gap. A browser host
@@ -427,7 +432,7 @@ namespace HachiPet
                 }
                 catch (Exception ex)
                 {
-                    Fail("重设桌宠窗口失败 " + ex.Message);
+                    Fail(Failure.Routing, ex);
                     return;
                 }
             }
@@ -471,7 +476,10 @@ namespace HachiPet
             switch (msg.type)
             {
                 case "hit": mouse.SetHits(msg.rects); break;
-                case "state": state = msg; break;
+                case "state":
+                    state = msg;
+                    if (menu.Visible && syncMenu != null) syncMenu();
+                    break;
                 case "want":
                     wantPointer = msg.pointer;
                     pointer.Interval = Math.Max(16, msg.every);
@@ -505,46 +513,35 @@ namespace HachiPet
             }
 #endif
             BuildMenu();
+            if (!watch.Empty) ObservationChanged(null);
             RefreshPointer();
         }
 
-        private void ToggleObservation()
+        private void ObservationChanged(Source? stopped)
         {
-            if (watch != null)
+            if (watch.Empty)
             {
                 agents.Stop();
                 idleTimer.Stop();
-                watch.Dispose();
-                watch = null;
-                web.ExecuteScriptAsync("PET.stopAgents();PET.user(0,false)");
-                return;
+                web.ExecuteScriptAsync("PET.stopAgents()");
             }
-            const string note = "本次允许观察 Claude Code、Codex 和 Antigravity 吗？\n\n"
-                + "将读取用户目录中 .claude/projects 和 .codex/sessions 下的近期会话日志。"
-                + "日志可能包含对话和工具输出，桌宠会在内存里判断任务状态，检查 Claude 消息开头和键鼠空闲时长。"
-                + "不会上传或另存日志。\n\n"
-                + "若你已为 Antigravity 配好可选钩子，本次也接收匿名开工和结束信号。"
-                + "钩子会在内存里处理可能含提示词的输入。为识别中断，会核对发起调用的 agy 进程是否退出。不查命令行，不改配置，不读 Antigravity 会话文件。\n\n选「停止观察 Agent」或退出即可停止。躲起来或不变长仍会观察。";
-            if (MessageBox.Show(note, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question,
-                MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-            watch = new AgentWatch(paths.AgentRoot, paths.Isolated ? null : AntigravityInput.Open());
-            UpdateIdle();
-            idleTimer.Start();
-            agents.Start();
-            UpdateAgents();
+            else if (stopped.HasValue)
+            {
+                web.ExecuteScriptAsync("PET.stopAgents('" + AgentWatch.Title(stopped.Value) + "')");
+            }
+            else
+            {
+                UpdateIdle();
+                idleTimer.Start();
+                agents.Start();
+            }
         }
 
-        private async void UpdateAgents()
+        private void UpdateAgents()
         {
-            var active = watch;
-            if (scanning || closing || active == null) return;
-            scanning = true;
-            try
-            {
-                var data = await Task.Run(() => { active.Listen(); return active.PageState(); });
-                if (!closing && active == watch) await web.ExecuteScriptAsync("PET.agents(" + data + ")");
-            }
-            finally { scanning = false; }
+            if (closing || watch.Empty) return;
+            string rows = watch.PageState(null, source => ObservationChanged(source));
+            web.ExecuteScriptAsync("PET.agents(" + rows + ")");
         }
 
         private void RefreshPointer()
@@ -593,20 +590,48 @@ namespace HachiPet
             RefreshPointer();
         }
 
-        private void BuildMenu()
+        private ToolStripMenuItem ActionMenu()
+        {
+            var actions = new ToolStripMenuItem("小动作");
+            AddAction(actions, "随便来一个", "");
+            AddAction(actions, "滚圈圈", "roll");
+            AddAction(actions, "弹簧步", "slinky");
+            AddAction(actions, "吃小鱼干", "eat");
+            AddAction(actions, "洗澡", "bath");
+            AddAction(actions, "伸懒腰", "stretch");
+            AddAction(actions, "转圈圈", "spin");
+            AddAction(actions, "打瞌睡", "doze");
+            AddAction(actions, "打游戏", "game");
+            AddAction(actions, "变魔术", "magic");
+            AddAction(actions, "吹泡泡", "blow");
+            AddAction(actions, "跳舞", "dance");
+            return actions;
+        }
+
+        private void AddAction(ToolStripMenuItem parent, string label, string id)
+        {
+            // Only the fixed menu identifiers above become script, never a page-supplied value.
+            string script = id.Length == 0 ? "PET.act()" : "PET.act('" + id + "')";
+            var item = new ToolStripMenuItem(label) { Tag = id };
+            item.Click += async delegate { await web.ExecuteScriptAsync(script); };
+            parent.DropDownItems.Add(item);
+        }
+
+        private void BuildMenuItems()
         {
             var toy = Command("拿出逗猫棒", () => state.toy ? "PET.toy(false)" : "PET.toy(true)");
-            Command("快进看她变长", () => "PET.demo()");
+            var demo = Command("快进看她变长", () => "PET.demo()");
+            var actions = ActionMenu();
+            menu.Items.Add(actions);
             menu.Items.Add(new ToolStripSeparator());
-            var observe = new ToolStripMenuItem("本次观察 Agent…");
-            observe.Click += delegate { ToggleObservation(); };
-            menu.Items.Add(observe);
+            menu.Items.Add(WaitMenu.Create(watch, ObservationChanged, paths.Isolated));
             var none = Command("不变长", () => "PET.grow('none')");
             var little = Command("一点点（你走开才长）", () => "PET.grow('little')");
             var free = Command("随便长", () => "PET.grow('free')");
             menu.Items.Add(new ToolStripSeparator());
             var anime = Command("原版", () => "PET.skin('anime')");
             var tang = Command("糖猫玩偶", () => "PET.skin('tang')");
+            var human = Command("人形", () => "PET.skin('human')");
             var sound = Command("出声", () => state.muted ? "PET.mute(false)" : "PET.mute(true)");
             menu.Items.Add(new ToolStripSeparator());
             var small = Command("小只", () => "PET.setSize(0.75)");
@@ -616,21 +641,33 @@ namespace HachiPet
             Command("叫她回来", () => "PET.home()");
             menu.Items.Add("躲起来 / 出来", null, delegate { ToggleVisibility(); });
             menu.Items.Add("退出", null, delegate { Close(); });
-            menu.Opening += delegate
+            syncMenu = delegate
             {
                 toy.Text = state.toy ? "收起逗猫棒" : "拿出逗猫棒";
-                observe.Checked = watch != null;
-                observe.Text = watch == null ? "本次观察 Agent…" : "停止观察 Agent";
+                demo.Enabled = none.Enabled = little.Enabled = free.Enabled = state.@long ?? true;
+                foreach (ToolStripMenuItem action in actions.DropDownItems)
+                {
+                    string id = (string)action.Tag;
+                    action.Enabled = state.acts != null &&
+                        (id.Length == 0 ? state.acts.Length > 0 : Array.IndexOf(state.acts, id) >= 0);
+                }
                 none.Checked = state.grow == "none";
                 little.Checked = state.grow == "little";
                 free.Checked = state.grow == "free";
                 anime.Checked = state.skin == "anime";
                 tang.Checked = state.skin == "tang";
+                human.Checked = state.skin == "human";
                 sound.Checked = !state.muted;
                 small.Checked = state.size == 0.75;
                 medium.Checked = state.size == 1 || state.size == 0;
                 large.Checked = state.size == 1.4;
             };
+            menu.Opening += delegate { syncMenu(); };
+        }
+
+        private void BuildMenu()
+        {
+            BuildMenuItems();
             tray.Text = Text;
             tray.ContextMenuStrip = menu;
             using (var image = Image.FromFile(Path.Combine(webRoot, "art", "anime", "sit.png")))
@@ -656,7 +693,7 @@ namespace HachiPet
             return item;
         }
 
-        private void Fail(string message)
+        private void Fail(Failure stage, Exception error = null)
         {
             if (closing) return;
             closing = true;
@@ -664,20 +701,36 @@ namespace HachiPet
             watchdog.Stop();
             HideLayers();
             exitCode = 1;
-            if (shots == null) MessageBox.Show(message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
-            else File.AppendAllText(Path.Combine(shots, "selftest.txt"), "FAIL " + message + Environment.NewLine);
+            Report(shots, stage, error);
             Close();
+        }
+
+        // Keep the UI thread available for BrowserProcessExited. If it never arrives,
+        // leave the isolated directory alone rather than removing files in use.
+        private async void FinishClose()
+        {
+            await Task.Yield();
+            await Task.WhenAny(paths.Released, Task.Delay(2500));
+            waitingForExit = false;
+            if (!IsDisposed) Close();
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            if (resourcesClosed)
+            {
+                if (waitingForExit) e.Cancel = true;
+                else base.OnFormClosing(e);
+                return;
+            }
+            resourcesClosed = true;
             closing = true;
             routingGuard.Dispose();
             watchdog.Dispose();
             pointer.Dispose();
             agents.Dispose();
             idleTimer.Dispose();
-            if (watch != null) watch.Dispose();
+            watch.Dispose();
             tray.Visible = false;
             if (tray.Icon != null) tray.Icon.Dispose();
             tray.Dispose();
@@ -689,6 +742,16 @@ namespace HachiPet
                 controller.Close();
             }
             if (composition != null) composition.Dispose();
+            // WinForms reports a direct WM_CLOSE as TaskManagerClosing.
+            // Give isolated WebView2 the same bounded release wait as menu Exit.
+            if (paths.Waiting && environment != null &&
+                (e.CloseReason == CloseReason.UserClosing || e.CloseReason == CloseReason.TaskManagerClosing))
+            {
+                waitingForExit = true;
+                e.Cancel = true;
+                FinishClose();
+                return;
+            }
             base.OnFormClosing(e);
         }
     }
