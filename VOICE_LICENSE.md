@@ -9,7 +9,7 @@
 | 角色目录 | 制作方与来源 | 数量与文件 |
 | --- | --- | --- |
 | `web/voice/`（哈基米原版 / 糖猫） | 工作室使用 [HachiMic](https://github.com/Hajimi0721owo/HachiMic) 与 Qwen3-TTS VoiceDesign 根据文字描述设计合成 | 10 个 M4A |
-| `web/voice/gpt/`（GPT娘） | 社区贡献者 `wpr114514` 使用本地 [HachiMic](https://github.com/Hajimi0721owo/HachiMic) 运行时与 Qwen3-TTS VoiceDesign 根据文字描述原创设计种子音色并合成，未复刻任何第三方人声或录音 | 10 个 M4A |
+| `web/voice/gpt/`（龙娘） | 社区贡献者 `wpr114514` 使用本地 [HachiMic](https://github.com/Hajimi0721owo/HachiMic) 运行时与 Qwen3-TTS VoiceDesign 根据文字描述原创设计种子音色并合成，未复刻任何第三方人声或录音 | 10 个 M4A |
 | `web/voice/fish/`（大肥鱼） | 社区贡献者 `wpr114514` 使用本地 [HachiMic](https://github.com/Hajimi0721owo/HachiMic) 运行时与 Qwen3-TTS VoiceDesign 根据文字描述原创设计种子音色并合成，未复刻任何第三方人声或录音 | 10 个 M4A |
 
 每套目录均包含以下十个场景文件：

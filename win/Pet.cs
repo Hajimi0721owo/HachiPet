@@ -632,7 +632,7 @@ namespace HachiPet
             var anime = Command("原版", () => "PET.skin('anime')");
             var tang = Command("糖猫玩偶", () => "PET.skin('tang')");
             var human = Command("人形", () => "PET.skin('human')");
-            var gpt = Command("GPT娘", () => "PET.skin('gpt')");
+            var gpt = Command("龙娘", () => "PET.skin('gpt')");
             var fish = Command("大肥鱼", () => "PET.skin('fish')");
             var sound = Command("出声", () => state.muted ? "PET.mute(false)" : "PET.mute(true)");
             menu.Items.Add(new ToolStripSeparator());
