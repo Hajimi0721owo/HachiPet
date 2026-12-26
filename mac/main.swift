@@ -25,7 +25,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     var win: NSPanel!, web: PetView!, item: NSStatusItem!, rects: [CGRect] = []
     let menu = NSMenu()
     var state: [String: Any] = [:], wantPointer = false, every = 0.016, sentAt = 0.0, sentP = CGPoint.zero, seenP = CGPoint.zero, movedAt = 0.0, timer: Timer?
-    var hiddenByUser = false, hiddenByFull = false, fullSeen = 0, fakeArea: NSRect?, idleTold = (0.0, 0.0), film = false, filmTold = false
+    var hiddenByUser = false, hiddenByFull = false, hideInFullscreen = UserDefaults.standard.bool(forKey: "hideInFullscreen"), fullSeen = 0, spaceSyncTries = 0, fakeArea: NSRect?, idleTold = (0.0, 0.0), film = false, filmTold = false
     var config: WKWebViewConfiguration!, ready = false, tries = 0, load = 0, gaveUp = false, note: NSView?, waits = App.waits      // 见 startup.swift
     #if SELFTEST
     let watch = AgentWatch()
@@ -51,7 +51,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         config = c
         win = NSPanel(contentRect: area(), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         win.isOpaque = false; win.backgroundColor = .clear; win.hasShadow = false; win.hidesOnDeactivate = false
-        win.level = .floating; win.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenNone]
+        win.level = .floating; applyFullscreenBehavior()
         win.ignoresMouseEvents = true
         if testing { win.alphaValue = 0 }
         win.orderFrontRegardless()
@@ -60,9 +60,25 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.settle()
         }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self = self, !self.testing else { return }
+            self.spaceSyncTries = 0
+            self.settle()
+            if !self.hideInFullscreen && !self.hiddenByUser && !self.hiddenByFull { self.win.orderFrontRegardless() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                guard let self = self, !self.testing else { return }
+                self.settle()
+                if !self.hideInFullscreen && !self.hiddenByUser && !self.hiddenByFull { self.win.orderFrontRegardless() }
+            }
+        }
         #if SELFTEST
         if startTesting { Task { @MainActor in await startTest(self, CommandLine.arguments[2]) } }
         #endif
+    }
+    func applyFullscreenBehavior() {
+        win.collectionBehavior = hideInFullscreen
+            ? [.canJoinAllSpaces, .stationary, .fullScreenNone]
+            : [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
     }
     func hits(_ p: CGPoint) -> Bool { rects.contains { $0.contains(p) } }
 

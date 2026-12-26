@@ -3,9 +3,10 @@ const LINES = ['done_a', 'done_b', 'long_a', 'hang_a', 'pop_a', 'pop_b', 'panic_
 const WAIT = { line: 1000, blip: 250 };          // 正常休眠后的唤醒宽限，毫秒
 const STALL = 150, MOST = 3;
 const FUSS = { gap: 12, own: 40 };
-const bufs = {}, said = {}, last = {};
+const bufsByDir = { voice: {} }, loadedDirs = new Set(), said = {}, last = {};
 const effects = new Set(), tails = new Set();
-let ctx, out, on = true, voice = null, nextAt = 0;
+let ctx, out, on = true, voiceOn = true, voiceDir = 'voice', voice = null, nextAt = 0;
+const curBufs = () => (bufsByDir[voiceDir] ??= {});
 let pending = [], wakeAt = null, resuming = false, napTimer, normalSleep = true;
 let timer, clock, clockAt, frozenAt;
 // One entry per eligible source, true if its own duration allows the long line.
@@ -105,6 +106,18 @@ function nap() {
     }
   }, 3000);
 }
+function loadDir(dir) {
+  if (!ctx || loadedDirs.has(dir)) return;
+  loadedDirs.add(dir);
+  const bag = (bufsByDir[dir] ??= {});
+  for (const name of LINES) {
+    fetch(`${dir}/${name}.m4a`)
+      .then(response => response.ok ? response.arrayBuffer() : Promise.reject(name))
+      .then(data => ctx.decodeAudioData(data))
+      .then(buffer => { bag[name] = buffer; })
+      .catch(() => console.warn('缺台词', dir, name));
+  }
+}
 function ready(gesture = false) {
   if (!ctx) {
     ctx = new AudioContext();
@@ -113,14 +126,8 @@ function ready(gesture = false) {
     out.gain.value = .7;
     out.connect(ctx.destination);
     ctx.onstatechange = stateChanged;
-    for (const name of LINES) {
-      fetch(`voice/${name}.m4a`)
-        .then(response => response.ok ? response.arrayBuffer() : Promise.reject(name))
-        .then(data => ctx.decodeAudioData(data))
-        .then(buffer => { bufs[name] = buffer; })
-        .catch(() => console.warn('缺台词', name));
-    }
   }
+  loadDir(voiceDir);
   // 浏览器可能等用户第一次按下才允许唤醒，不能每帧都挂一个 resume 回调。
   if (ctx.state !== 'running' && (!resuming || gesture)) {
     resuming = true;
@@ -146,12 +153,33 @@ function tone(f0, f1, dur, vol, type) {
   return true;
 }
 
+function dropLines() {
+  pending = pending.filter(item => item.kind !== 'line');
+  if (voice) {
+    voice.node.stop();
+    voice = null;
+  }
+  if (!pending.length && !effects.size) {
+    clearTimeout(timer);
+    timer = null;
+  }
+}
+
 export const sound = {
   init() { ready(true); },
   set on(value) { on = value; if (!on) cancel(); },
   get on() { return on; },
+  set voice(value) { voiceOn = value; if (!voiceOn) dropLines(); },
+  get voice() { return voiceOn; },
+  setVoiceDir(dir) {
+    const next = dir || 'voice';
+    if (next === voiceDir) return;
+    voiceDir = next;
+    dropLines();
+    if (ctx) loadDir(voiceDir);
+  },
   get state() { return ctx?.state; },
-  get loaded() { return Object.keys(bufs).length; },
+  get loaded() { return Object.keys(curBufs()).length; },
   cancelInteraction() { cancel(true); },
   cancelReports(who) {
     function withdrawn(item) {
@@ -170,27 +198,30 @@ export const sound = {
 
   // 返回是否接受请求。只有时钟前进、音源启动后才记冷却，或通知报信方。
   say(names, { gap = 6, force = false, own = 0 } = {}, onStart) {
-    if (!audible()) return false;
+    if (!audible() || !voiceOn) return false;
     const wall = performance.now(), key = String(names);
     if (!force && (voice || pending.some(item => item.kind === 'line' && wall < item.until) ||
         wall / 1000 < Math.max(nextAt, said[key] ?? 0))) return false;
     ready();
+    const reqDir = voiceDir;
+    const bag = curBufs();
     const alternate = own && Array.isArray(names) && names.length > 1;
-    const choices = [].concat(names).filter(name => bufs[name] && (!alternate || name !== last[key]));
+    const choices = [].concat(names).filter(name => bag[name] && (!alternate || name !== last[key]));
     if (!choices.length) return false;
     const selected = choices[Math.floor(Math.random() * choices.length)];
     const report = onStart?.sources;
     return request('line', () => {
+      if (!voiceOn || voiceDir !== reqDir) return;
       // A revocation may have changed the surviving duration while audio was waking.
       let name = selected;
       if (report && selected === 'long_a' && !hasLong(report)) {
-        const normal = ['done_a', 'done_b'].filter(id => bufs[id]);
+        const normal = ['done_a', 'done_b'].filter(id => bag[id]);
         if (!normal.length) return;
         name = normal[Math.floor(Math.random() * normal.length)];
       }
       if (voice) voice.node.stop();
       const node = ctx.createBufferSource();
-      node.buffer = bufs[name];
+      node.buffer = bag[name];
       node.connect(out);
       node.onended = () => { if (voice?.node === node) voice = null; };
       node.start();

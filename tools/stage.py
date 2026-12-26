@@ -21,6 +21,8 @@ SKITS = {
         "magic": ["magic_a", "magic_b"],
         "blow": ["blow"],
     },
+    "gpt": {},
+    "fish": {},
 }
 VOICE = "done_a done_b long_a hang_a pop_a pop_b panic_a hug_a wake_a poke_a".split()
 POSES = "hang noodle_free noodle_held noodle_panic noodle_reach noodle_work sit sit_happy sit_hug sit_sleep toy_fish".split()
@@ -87,8 +89,10 @@ def dance_files():
 
 def stage_files(target):
     assets = CODE + [f"voice/{name}.m4a" for name in VOICE]
+    for voice_char in ("gpt", "fish"):
+        assets.extend(f"voice/{voice_char}/{name}.m4a" for name in VOICE)
     for skin in SKITS:
-        poses = HUMAN if skin == "human" else POSES + (["sit_blink"] if skin == "anime" else [])
+        poses = HUMAN if skin == "human" else POSES + (["sit_blink"] if skin != "tang" else [])
         info = f"art/{skin}/art.json"
         cfg = json.loads(checked_file(WEB, info).read_text(encoding="utf-8"))
         if sorted(cfg["images"]) != sorted(poses):
@@ -99,7 +103,7 @@ def stage_files(target):
         poses = list(dict.fromkeys(poses + [image for skit in cfg.get("skits", {}).values() for image in skit["images"]]))
         assets.append(info)
         assets.extend(f"art/{skin}/{pose}.png" for pose in poses)
-        packed = {key: skit["pack"] for key, skit in cfg["skits"].items() if "pack" in skit}
+        packed = {key: skit["pack"] for key, skit in cfg.get("skits", {}).items() if "pack" in skit}
         if packed != ({"dance": "dance"} if skin == "tang" else {}):
             raise SystemExit("Unexpected dance package.")
     assets.extend(dance_files())

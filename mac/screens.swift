@@ -29,10 +29,27 @@ extension App {
         UserDefaults.standard.set(all[(i + 1) % all.count].id, forKey: App.key); settle()
     }
 
-    /// 全屏时躲开。只看窗口的位置和大小（不需要录屏权限，也看不到内容）
+    /// 全屏时躲开（默认关闭，允许在全屏应用中显示）。只看窗口的位置和大小（不需要录屏权限，也看不到内容）
     func checkFullscreen() {
-        // 平时就把菜单栏藏起来的人，最大化和全屏分不出来：不猜，交给系统（窗口本来就没申请进全屏空间）
-        guard !testing, UserDefaults.standard.object(forKey: "_HIHideMenuBar") as? Bool != true,
+        guard !testing else { return }
+        if !hideInFullscreen {
+            fullSeen = 0
+            if hiddenByFull {
+                hiddenByFull = false
+                spaceSyncTries = 0
+                if !hiddenByUser { win.orderFrontRegardless() }
+            } else if !hiddenByUser && (!win.isVisible || !win.isOnActiveSpace) && spaceSyncTries < 2 {
+                spaceSyncTries += 1
+                applyFullscreenBehavior()
+                win.orderOut(nil)
+                win.orderFrontRegardless()
+            } else if win.isOnActiveSpace {
+                spaceSyncTries = 0
+            }
+            return
+        }
+        // 平时就把菜单栏藏起来的人，最大化和全屏分不出来：不猜
+        guard UserDefaults.standard.object(forKey: "_HIHideMenuBar") as? Bool != true,
               let want = pick(screens(), UserDefaults.standard.string(forKey: App.key)), let top = NSScreen.screens.first?.frame.maxY else { return }
         var wins: [CGRect] = [], bars: [CGRect] = []
         for w in CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? [] {

@@ -23,6 +23,13 @@ let size = store.get('size') || 1, best = store.get('best'), sS, sN, body, toy, 
 let time = 0, happy = 0, blink = 3, tagT = 0, rec = 0, press = null, mouse = { x: -999, y: -999 }, see = false, touchT = 0, near = false;
 const doll = new Doll(), fx = new Fx(); let hoverT = 0, loveT = 0, hops = 0;
 const brain = createSpeakingBrain(Brain, ui.bubble, ui.removeReports);
+function applyPersona(c) {
+  const m = c.meta ?? {};
+  brain.setPersona({ self: m.self || '本喵', catchMsg: m.catchMsg || '抓到大肥鱼了！' });
+  sound.voice = m.voice !== false;
+  sound.setVoiceDir(m.voiceDir || 'voice');
+}
+applyPersona(cfg);
 sound.on = store.raw('muted') === '0';
 brain.grow = GROWS.includes(store.raw('grow')) ? store.raw('grow') : store.get('alone') ? 'none' : 'little';     // alone 是 0.2 的"不跟着变长"
 
@@ -202,7 +209,7 @@ function label(dt) {
   const crew = brain.who; if (crew !== lastCrew) { lastCrew = crew; crewT = 6; } crewT -= dt;
   near = !!G && Math.hypot(body.H.x - mouse.x, body.H.y - mouse.y) < cfg.noodle.headW * sN * 1.1;
   if (G && !G.back) ui.tag(brain.demoT >= 0 || near || crewT > 0, x, y, side, [`${crew}  `, [clock(brain.clock)], ` · ${m.toFixed(2)} 米${near && brain.demoT < 0 ? ' · 点我收起' : ''}`]);
-  else ui.tag(!body.grow && body.mode !== 'sit' && body.mode !== 'reach' && !body.act && tagT > 0, x, y, side, ['本喵 ', [m.toFixed(2)], ` 米${rec > 0 && m > .9 ? ' · 新纪录！' : ''}`]);
+  else ui.tag(!body.grow && body.mode !== 'sit' && body.mode !== 'reach' && !body.act && tagT > 0, x, y, side, [`${cfg.meta?.self || '本喵'} `, [m.toFixed(2)], ` 米${rec > 0 && m > .9 ? ' · 新纪录！' : ''}`]);
   if (body.mode === 'reach' || body.mode === 'held') ui.hush();                 // 玩起来就收掉旧气泡
   const top = body.mode === 'sit' ? skit?.on && skit.top ? skit.top(body, sS) : body.F.y - body.dim.sitH * body.q : body.H.y - body.dim.head;
   ui.step(dt, body.mode === 'sit' ? body.F.x : body.H.x, top, W);
@@ -245,6 +252,7 @@ async function skin(v) {
   if (body.act) body.sitDown();
   const old = cfg;
   cfg = c;
+  applyPersona(c);
   store.set('skin', c.skin);
   build();
   state();

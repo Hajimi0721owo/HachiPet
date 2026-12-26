@@ -1,0 +1,79 @@
+{
+ "sit": {
+  "w": 1254,
+  "h": 1254,
+  "cx": 627.0,
+  "top": 41,
+  "foot": 1188,
+  "bodyW": 1026
+ },
+ "noodle": {
+  "w": 981,
+  "h": 1602,
+  "cx": 463.0,
+  "top": 18,
+  "foot": 1585,
+  "pit": 457,
+  "cut1": 964,
+  "cut2": 1139,
+  "bodyW": 243,
+  "headW": 492
+ },
+ "hang": {
+  "w": 981,
+  "h": 1511,
+  "cx": 463.0,
+  "top": 11,
+  "foot": 1494,
+  "pit": 486,
+  "cut1": 840,
+  "cut2": 1015,
+  "bodyW": 245,
+  "headW": 492
+ },
+ "reach": {
+  "w": 981,
+  "h": 1602,
+  "cx": 463.0,
+  "top": -40,
+  "foot": 1585,
+  "pit": 457,
+  "cut1": 964,
+  "cut2": 1139,
+  "bodyW": 243,
+  "headW": 492
+ },
+ "sleep": {
+  "w": 1436,
+  "h": 957,
+  "cx": 718.0,
+  "top": 158,
+  "foot": 858,
+  "bodyW": 1389,
+  "slow": true
+ },
+ "toy": {
+  "w": 512,
+  "h": 768,
+  "cx": 256.0,
+  "ring": 270,
+  "body": 516,
+  "foot": 762
+ },
+ "images": [
+  "hang",
+  "noodle_free",
+  "noodle_held",
+  "noodle_panic",
+  "noodle_reach",
+  "noodle_work",
+  "sit",
+  "sit_blink",
+  "sit_happy",
+  "sit_hug",
+  "sit_sleep",
+  "toy_fish"
+ ],
+ "headRatio": 1.93,
+ "fur": false
+}

@@ -8,7 +8,7 @@ extension App: NSMenuDelegate {
             ("陪我等 AI", "observe"),
             ("长度", ""), ("不变长", "PET.grow('none')"), ("一点点（你走开才长）", "PET.grow('little')"), ("随便长", "PET.grow('free')"), nil,
             ("出声", "PET.mute(PET.sound.on)"), nil,
-            ("原版", "PET.skin('anime')"), ("糖猫玩偶", "PET.skin('tang')"), ("人形", "PET.skin('human')"), nil,
+            ("原版", "PET.skin('anime')"), ("糖猫玩偶", "PET.skin('tang')"), ("人形", "PET.skin('human')"), ("龙娘", "PET.skin('gpt')"), ("大肥鱼", "PET.skin('fish')"), nil,
             ("小只", "PET.setSize(0.75)"), ("刚好", "PET.setSize(1)"), ("大只", "PET.setSize(1.4)"), nil,
             ("叫她回来", "PET.home()"),
         ]
@@ -26,7 +26,7 @@ extension App: NSMenuDelegate {
             }
             if code.isEmpty { i.action = nil }                    // 只是个小标题
         }
-        for (name, s) in [("换到另一块屏幕", #selector(nextScreen)), ("躲起来 / 出来", #selector(toggle)), ("退出", #selector(quit))] {
+        for (name, s) in [("换到另一块屏幕", #selector(nextScreen)), ("全屏时显示", #selector(toggleHideFullscreen)), ("躲起来 / 出来", #selector(toggle)), ("退出", #selector(quit))] {
             let i = NSMenuItem(title: name, action: s, keyEquivalent: ""); i.target = self; menu.addItem(i)
         }
         menu.delegate = self
@@ -49,8 +49,13 @@ extension App: NSMenuDelegate {
         if let can = state["acts"] as? [String] { for i in m.items.first(where: { $0.title == "小动作" })?.submenu?.items ?? [] { let id = i.identifier?.rawValue ?? ""; i.isEnabled = id.isEmpty || can.contains(id) } }
         let yes = { (k: String) in self.state[k] as? Bool == true }, size = state["size"] as? Double ?? 1, skin = state["skin"] as? String ?? "anime", grow = state["grow"] as? String ?? "little"
         let long = state["long"] as? Bool ?? true; m.autoenablesItems = false        // 人形不会变长：和长度有关的几项灰掉
+        let toyLabel = skin == "gpt" ? "逗龙棒" : skin == "fish" ? "逗鱼棒" : "逗猫棒"
         for i in m.items {
             if i.action == #selector(run(_:)) || i.title == "小动作" { i.isEnabled = ready }        // 她还没起来：要她做的事先灰着，退出一直能点
+            if (i.representedObject as? String) == "PET.toy(!PET.toyNow.on)" {
+                i.title = yes("toy") ? "收起\(toyLabel)" : "拿出\(toyLabel)"
+                continue
+            }
             switch i.title {
             case "再试一次（她没起来）": i.isHidden = !gaveUp
             case "长度": i.isEnabled = false; continue
@@ -58,7 +63,6 @@ extension App: NSMenuDelegate {
             default: break
             }
             switch i.title {
-            case "拿出逗猫棒", "收起逗猫棒": i.title = yes("toy") ? "收起逗猫棒" : "拿出逗猫棒"
             case "不变长": i.state = grow == "none" ? .on : .off
             case "一点点（你走开才长）": i.state = grow == "little" ? .on : .off
             case "随便长": i.state = grow == "free" ? .on : .off
@@ -66,10 +70,13 @@ extension App: NSMenuDelegate {
             case "原版": i.state = skin == "anime" ? .on : .off
             case "糖猫玩偶": i.state = skin == "tang" ? .on : .off
             case "人形": i.state = skin == "human" ? .on : .off
+            case "龙娘": i.state = skin == "gpt" ? .on : .off
+            case "大肥鱼": i.state = skin == "fish" ? .on : .off
             case "小只": i.state = size == 0.75 ? .on : .off
             case "刚好": i.state = size == 1 ? .on : .off
             case "大只": i.state = size == 1.4 ? .on : .off
             case "换到另一块屏幕": i.isHidden = NSScreen.screens.count < 2
+            case "全屏时显示": i.state = hideInFullscreen ? .off : .on
             default: break
             }
         }
@@ -77,6 +84,18 @@ extension App: NSMenuDelegate {
     @objc func run(_ item: NSMenuItem) {
         guard let action = item.representedObject as? String else { return }
         js(action)
+    }
+    @objc func toggleHideFullscreen() {
+        hideInFullscreen.toggle()
+        spaceSyncTries = 0
+        UserDefaults.standard.set(hideInFullscreen, forKey: "hideInFullscreen")
+        applyFullscreenBehavior()
+        if !hiddenByUser {
+            // Re-order window so macOS immediately applies fullScreenNone / fullScreenAuxiliary on the current Space.
+            win.orderOut(nil)
+            if !hideInFullscreen || !hiddenByFull { win.orderFrontRegardless() }
+        }
+        checkFullscreen()
     }
     @objc func toggle() { hiddenByUser = win.isVisible; if hiddenByUser { win.orderOut(nil) } else { hiddenByFull = false; win.orderFrontRegardless() } }
     @objc func quit() { NSApp.terminate(nil) }
