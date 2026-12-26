@@ -50,7 +50,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         web.setValue(false, forKey: "drawsBackground")
         win = NSPanel(contentRect: area(), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         win.isOpaque = false; win.backgroundColor = .clear; win.hasShadow = false; win.hidesOnDeactivate = false
-        win.level = .floating; win.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
+        win.level = .floating; applyFullscreenBehavior()
         win.ignoresMouseEvents = true; win.contentView = web
         if testing {
             win.alphaValue = 0
@@ -67,13 +67,18 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self = self, !self.testing else { return }
             self.settle()
-            if !self.hiddenByUser && !self.hiddenByFull { self.win.orderFrontRegardless() }
+            if !self.hideInFullscreen && !self.hiddenByUser && !self.hiddenByFull { self.win.orderFrontRegardless() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
                 guard let self = self, !self.testing else { return }
                 self.settle()
-                if !self.hiddenByUser && !self.hiddenByFull { self.win.orderFrontRegardless() }
+                if !self.hideInFullscreen && !self.hiddenByUser && !self.hiddenByFull { self.win.orderFrontRegardless() }
             }
         }
+    }
+    func applyFullscreenBehavior() {
+        win.collectionBehavior = hideInFullscreen
+            ? [.canJoinAllSpaces, .stationary, .fullScreenNone]
+            : [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
     }
     func hits(_ p: CGPoint) -> Bool { rects.contains { $0.contains(p) } }
 

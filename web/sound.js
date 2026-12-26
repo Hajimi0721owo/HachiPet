@@ -151,17 +151,29 @@ function tone(f0, f1, dur, vol, type) {
   return true;
 }
 
+function dropLines() {
+  pending = pending.filter(item => item.kind !== 'line');
+  if (voice) {
+    voice.node.stop();
+    voice = null;
+  }
+  if (!pending.length && !effects.size) {
+    clearTimeout(timer);
+    timer = null;
+  }
+}
+
 export const sound = {
   init() { ready(true); },
   set on(value) { on = value; if (!on) cancel(); },
   get on() { return on; },
-  set voice(value) { voiceOn = value; if (!voiceOn && voice) { voice.node.stop(); voice = null; } },
+  set voice(value) { voiceOn = value; if (!voiceOn) dropLines(); },
   get voice() { return voiceOn; },
   setVoiceDir(dir) {
     const next = dir || 'voice';
     if (next === voiceDir) return;
     voiceDir = next;
-    if (voice) { voice.node.stop(); voice = null; }
+    dropLines();
     if (ctx) loadDir(voiceDir);
   },
   get state() { return ctx?.state; },
@@ -176,12 +188,14 @@ export const sound = {
     if (!force && (voice || pending.some(item => item.kind === 'line' && wall < item.until) ||
         wall / 1000 < Math.max(nextAt, said[key] ?? 0))) return false;
     ready();
+    const reqDir = voiceDir;
     const bag = curBufs();
     const alternate = own && Array.isArray(names) && names.length > 1;
     const choices = [].concat(names).filter(name => bag[name] && (!alternate || name !== last[key]));
     if (!choices.length) return false;
     const name = choices[Math.floor(Math.random() * choices.length)];
     return request('line', () => {
+      if (!voiceOn || voiceDir !== reqDir) return;
       if (voice) voice.node.stop();
       const node = ctx.createBufferSource();
       node.buffer = bag[name];

@@ -75,6 +75,12 @@ extension App: NSMenuDelegate {
     @objc func toggleHideFullscreen() {
         hideInFullscreen.toggle()
         UserDefaults.standard.set(hideInFullscreen, forKey: "hideInFullscreen")
+        applyFullscreenBehavior()
+        if !hiddenByUser {
+            // Re-order window so macOS immediately applies fullScreenNone / fullScreenAuxiliary on the current Space.
+            win.orderOut(nil)
+            if !hideInFullscreen || !hiddenByFull { win.orderFrontRegardless() }
+        }
         checkFullscreen()
     }
     @objc func toggle() { hiddenByUser = win.isVisible; if hiddenByUser { win.orderOut(nil) } else { hiddenByFull = false; win.orderFrontRegardless() } }
