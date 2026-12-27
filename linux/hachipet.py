@@ -69,6 +69,54 @@ class _XRect(ctypes.Structure):
                 ("w", ctypes.c_ushort), ("h", ctypes.c_ushort)]
 
 
+_DRAW_CB = None
+
+
+def _gptr(obj):
+    cap = obj.__gpointer__
+    pyapi = ctypes.pythonapi
+    pyapi.PyCapsule_GetName.argtypes = [ctypes.py_object]
+    pyapi.PyCapsule_GetName.restype = ctypes.c_char_p
+    pyapi.PyCapsule_GetPointer.argtypes = [ctypes.py_object, ctypes.c_char_p]
+    pyapi.PyCapsule_GetPointer.restype = ctypes.c_void_p
+    name = pyapi.PyCapsule_GetName(cap)
+    return pyapi.PyCapsule_GetPointer(cap, name)
+
+
+def _install_clear_draw(widget) -> None:
+    """Clear a GtkWidget's Cairo buffer before its children draw."""
+    global _DRAW_CB
+    try:
+        cairo = ctypes.CDLL("libcairo.so.2")
+        gobject = ctypes.CDLL("libgobject-2.0.so.0")
+        cb_type = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p,
+                                   ctypes.c_void_p)
+        if _DRAW_CB is None:
+            def clear(widget_p, cr_p, _data):
+                cairo.cairo_save.argtypes = [ctypes.c_void_p]
+                cairo.cairo_set_operator.argtypes = [ctypes.c_void_p, ctypes.c_int]
+                cairo.cairo_paint.argtypes = [ctypes.c_void_p]
+                cairo.cairo_restore.argtypes = [ctypes.c_void_p]
+                try:
+                    cairo.cairo_save(cr_p)
+                    cairo.cairo_set_operator(cr_p, 0)
+                    cairo.cairo_paint(cr_p)
+                    cairo.cairo_restore(cr_p)
+                except Exception:
+                    pass
+                return 0
+            _DRAW_CB = cb_type(clear)
+        gobject.g_signal_connect_data.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_void_p, ctypes.c_int]
+        gobject.g_signal_connect_data.restype = ctypes.c_ulong
+        gobject.g_signal_connect_data(
+            _gptr(widget), b"draw", ctypes.cast(_DRAW_CB, ctypes.c_void_p),
+            None, None, 0)
+    except Exception:
+        pass
+
+
 def _xshape_set(gdk_window, rects: list[tuple[int, int, int, int]]) -> bool:
     """X11 ShapeInput: only hit rectangles receive pointer events."""
     try:
@@ -233,6 +281,7 @@ class App:
             pass
         self.window.add(self.view)
         self.window.show_all()
+        _install_clear_draw(self.view)
         self.load_page()
 
     def _decide_policy(self, _view, decision, decision_type) -> bool:
