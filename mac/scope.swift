@@ -15,10 +15,12 @@ final class SessionScope {
     private var selected: String?       // nil = authorized all, zero = waiting
     private let requestOnly: Bool
     private let callWindow: Double
+    private let allowDelayedP: Bool
 
-    init(requestOnly: Bool, callWindow: Double = 90) {
+    init(requestOnly: Bool, callWindow: Double = 90, allowDelayedP: Bool = false) {
         self.requestOnly = requestOnly
         self.callWindow = callWindow
+        self.allowDelayedP = allowDelayedP
         selected = requestOnly ? Self.zero : nil
     }
 
@@ -71,7 +73,8 @@ final class SessionScope {
             answer(replies[key]?.extra ?? "unconfirmed", path: path + ".answer." + extra)
             return false
         }
-        guard time >= since else { return false }
+        if time < since && !(allowDelayedP && action == "P" && selected == Self.zero
+                              && !intents.isEmpty && (verb == "b" || verb == "!")) { return false }
         let record = Record(verb: verb, scope: scope, extra: extra, time: time)
         if action == "P" {
             if scope != Self.zero && calls.count < 64 && calls[key] == nil {

@@ -359,6 +359,28 @@ def exercise(home, swift, proc, name):
         assert len(paired) == 1 and paired[0]["who"] == "DeepSeek Harness"
         print("OK dsh pairing accepts a delayed P using the event timestamp")
 
+        # With "all sessions this run" consent, I advances the scope boundary
+        # before the queued P child runs. The delayed P must still confirm.
+        reset("dsh")
+        ticket = uuid.uuid4().hex
+        micros = int((T + 300.1) * 1000000)
+        if swift:
+            assert hook.write_fifo(pipe("dsh"), lambda salt: hook.intent(salt, micros, "dsh", "b", ticket))
+        else:
+            with mmap.mmap(-1, hook.MAP_SIZE, tagname=name + "dsh") as shared:
+                salt = shared[:16]
+                assert salt != bytes(16)
+                assert hook.enqueue(shared, salt, hook.intent(salt, micros, "dsh", "b", ticket))
+        call = "dsh-pair-all-to-one"
+        common = dict(turn=94, session=ROOT, call_id=call, tool_name="pwsh", command=command, cwd=str(home))
+        send("dsh", dsh_event("tool/call", event_time_ms=int((T + 300) * 1000), **common), 300.2)
+        send("dsh", dsh_event("tool/result", result_text="HACHI3-" + ticket + "\r\n",
+                              is_error=False, event_time_ms=int((T + 300.3) * 1000), **common), 300.3)
+        send("dsh", dsh_event("turn/start", turn=94, session=ROOT), 300.4)
+        paired = page(302)
+        assert len(paired) == 1 and paired[0]["who"] == "DeepSeek Harness"
+        print("OK dsh pairing accepts delayed P after narrowing all-session consent")
+
     reset(*SOURCES)
     for source in SOURCES:
         fire(source, "PreInvocation" if source == "ant" else "UserPromptSubmit", 0)

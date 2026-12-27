@@ -79,21 +79,17 @@ export function apply(ctx, config = {}) {
       try {
         child = spawn(python, ['-I', '-S', '-B', script, 'dsh'], {
           windowsHide: true,
-          stdio: ['pipe', 'ignore', 'pipe'],
+          stdio: ['pipe', 'ignore', 'ignore'],
         })
       } catch {
         return resolve()
       }
-      let stderr = ''
-      child.stderr.on('data', (chunk) => {
-        if (stderr.length < 2000) stderr += chunk.toString()
-      })
       child.on('error', () => resolve())
       child.on('close', (code) => {
         // Keep diagnostics free of session ids and event payloads.
         if (code && !warned) {
           warned = true
-          console.warn(`[hachipet-dsh] hook exited ${code}: ${stderr.trim().slice(0, 200)}`)
+          console.warn(`[hachipet-dsh] hook exited with status ${code}; check the configured Python and hookScript.`)
         }
         resolve()
       })
