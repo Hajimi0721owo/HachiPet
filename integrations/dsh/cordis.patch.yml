@@ -1,0 +1,7 @@
+- insert:
+    - id: hachipet-dsh
+      name: hachipet-dsh
+      config:
+        # Empty values use the bundled HachiPet script and python/python3 from PATH.
+        hookScript: ''
+        python: ''

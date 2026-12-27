@@ -13,7 +13,7 @@ import hachipet_hook as hook
 from hook_config import snippet
 
 SOURCES = ("codex", "claude", "ant")
-TITLES = ("Codex", "Claude Code", "Antigravity")
+TITLES = ("Codex", "Claude Code", "Antigravity", "DeepSeek Harness")
 T = 1800000000
 ROOT, OTHER, FIRST, SECOND = (str(uuid.uuid4()) for _ in range(4))
 CANARY = "synthetic-private-marker"
@@ -37,6 +37,15 @@ def event(source, kind, turn=FIRST, session=ROOT, **fields):
     data.update(fields)
     return io.BytesIO(json.dumps(dict(data, prompt=CANARY, cwd=CANARY,
                                      transcript_path=CANARY, lastUserInput=CANARY)).encode())
+
+
+def dsh_event(kind, turn=1, session=ROOT, reason=None, **fields):
+    data = dict(hook_event_name=kind, session_id=session, turn=turn,
+                prompt=CANARY, cwd=CANARY, arguments=CANARY)
+    if reason is not None:
+        data["reason"] = reason
+    data.update(fields)
+    return io.BytesIO(json.dumps(data).encode())
 
 
 def validate_formats():
@@ -232,6 +241,47 @@ def exercise(home, swift, proc, name):
         fire("ant", "Stop", 150 + 100 * n, terminationReason=reason)
         assert not page(151 + 100 * n)
     print("OK Ant initial sequence, children, background, new turn, out-of-order, cancel/error/budget")
+
+    # DeepSeek Harness: its host-side bridge sends compact turn events over stdin.
+    reset("dsh")
+    send("dsh", dsh_event("turn/start"), 0)
+    active, = page(1)
+    assert active["who"] == "DeepSeek Harness" and active["working"] and active["start"] == T
+    send("dsh", dsh_event("turn/start"), .1)
+    assert page(1) == [active]
+    assert page(12) == [dict(active, working=None)]
+    send("dsh", dsh_event("tool/call"), 44)
+    assert page(46) == [dict(active, working=None)]
+    send("dsh", dsh_event("tool/result"), 47)
+    assert page(48) == [active]
+    send("dsh", dsh_event("turn/end", reason="completed"), 49)
+    assert page(50) == [dict(active, working=False, end=T + 49)] and not page(51)
+    for duration in (44.5, 45, 45.5, 300):
+        reset("dsh")
+        send("dsh", dsh_event("turn/start"), 0)
+        active, = page(1)
+        send("dsh", dsh_event("turn/end", reason="completed"), duration)
+        assert page(duration + 2) == ([dict(active, working=False, end=T + duration)] if duration >= 45 else [])
+    for reason in ("aborted", "error", "interrupted", "max-tokens", "blocked", "forked", "unknown"):
+        reset("dsh")
+        send("dsh", dsh_event("turn/start"), 0)
+        send("dsh", dsh_event("turn/end", reason=reason), 60)
+        assert not page(61)
+    reset("dsh")
+    send("dsh", dsh_event("turn/start", turn=1), 0)
+    send("dsh", dsh_event("turn/start", turn=2), 0)
+    rows = page(1)
+    assert len(rows) == 2 and len({row["id"] for row in rows}) == 2
+    send("dsh", dsh_event("turn/end", turn=2, reason="completed"), 60)
+    first_read = page(61)
+    assert len(first_read) == 2
+    later = page(62)
+    assert len(later) == 1 and later[0]["id"] in {row["id"] for row in rows}
+    reset("dsh")
+    send("dsh", dsh_event("turn/start", subagent=True), 0)
+    send("dsh", dsh_event("turn/start", session=""), 0)
+    assert not page(1)
+    print("OK dsh begin, heartbeat, completed-only stop, durations, cancel reasons, two turns, subagent")
 
     reset(*SOURCES)
     for source in SOURCES:
