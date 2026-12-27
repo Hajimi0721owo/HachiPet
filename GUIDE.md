@@ -15,7 +15,7 @@
 3. **在桌宠选一次。** 点对应来源，选「记住，只等我叫她」。下次启动只等待请求。想用一次就选「仅本次等我叫她」。两者在配对前都不会显示任何会话的工作或报信。勾选只表示打开了入口。
 4. **开始陪伴。** 打开桌宠，在这个项目的主会话直接说 **「哈基米，陪我干活」**。让本地 Agent 使用项目技能，核对结果后再告诉你是否已绑定。从下一轮新任务开始生效。
 
-**DeepSeek Harness（DSH）** 不写项目文件，也不使用 `setup.py`：在 DSH 的插件管理器里安装本仓库的 `integrations/dsh` 本地 bundle（插件会注册 `hachipet-dsh` 运行时技能），然后照第 3、4 步在桌宠里选「DeepSeek Harness」并说「哈基米，陪我干活」。详见 [DSH 接入说明](integrations/dsh/README.md)。
+**DeepSeek Harness（DSH）** 不写项目文件，也不使用 `setup.py`：在 DSH 的插件管理器里安装本仓库的 `integrations/dsh` 本地 bundle（插件会注册 `hachipet-dsh` 运行时技能），然后照第 3、4 步在桌宠里选「DeepSeek Harness」并说「哈基米，陪我干活」。Windows 上请先把该 DSH 会话权限切到「完全权限」：DSH 的「工作区内修改」沙箱会挡住配对命令访问 HachiPet 的本地通道，表现为直接 `unconfirmed`。详见 [DSH 接入说明](integrations/dsh/README.md)。
 
 **换会话**时，先在原会话说「解除哈基米绑定」，再去新会话叫她。原窗口已经关了，可以在菜单关掉并重新选择这一家，其他家不受影响。若已记住，也可退出再打开桌宠，这会清掉所有绑定。**桌宠没开**时先打开同版应用再说一次，不会自动启动或补读。
 
@@ -62,6 +62,8 @@ Codex 和 Antigravity 可能看见彼此的项目技能，只用本客户端对�
 ### DeepSeek Harness（DSH）
 
 DSH 是宿主插件接口，不需要项目钩子、项目技能或 `setup.py`。先在 DSH 的插件管理器安装本仓库的 `integrations/dsh` 本地 bundle，它会插入 `hachipet-dsh` host 插件并注册同名运行时技能，配对命令由技能给出。已在 Windows + DSH 0.3.0-rc.4 上验证开关来源、配对和工作状态；macOS 上的 `Source.dsh` 还只有静态对应，未经真机验证。
+
+Windows 上，`bind` / `status` / `unbind` 这些配对命令需要该 DSH 会话使用「完全权限」。在「工作区内修改」或只读沙箱下，hook 打不开 HachiPet 的命名共享内存，命令只输出 `unconfirmed`（连 `HACHI3-…` 回执都没有），不是会话已被其他会话占用。已绑定的会话之后把权限收窄不影响 host 插件送来的普通工作事件。
 
 ## 验证与排错
 

@@ -24,6 +24,19 @@ It was built and tested on Windows against DSH 0.3.0-rc.4 and HachiPet v0.4.0
 The skill is registered by the host plugin, so no project skill files or
 global `AGENTS.md` edits are needed.
 
+## Permissions for pairing on Windows
+
+DSH's Windows `workspace-write` (「工作区内修改」) and `read-only` sandboxes block
+the hook from opening HachiPet's `Local\HachiPet.Hooks3.dsh` named memory
+mapping. The pairing command then prints only `unconfirmed` — there is no
+`HACHI3-...` receipt. Switch that DSH session to **完全权限**
+(`danger-full-access`) before saying 「哈基米，陪我干活」 (or running `status` /
+`unbind`).
+
+Only the explicit pairing command is affected: ordinary session tracking comes
+from the host plugin's `session/event` feed, and an already-bound session stays
+bound if the permission is narrowed later.
+
 ## What crosses the boundary
 
 - Normal turn traffic: only the session id, turn number, event name and

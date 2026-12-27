@@ -42,7 +42,7 @@
 
 **没装 AI 工具也能玩。** 换到原版或糖猫，右键选「快进看她变长」。想陪你等真实任务，右键进 **「陪我等 AI」**，用 **「复制接入指引」** 把说明交给自己的 Agent，或照[部署指南](GUIDE.md)手动接入。
 
-**DeepSeek Harness（DSH）** 走 [`integrations/dsh`](integrations/dsh/README.md) 的 host 插件：在 DSH 插件管理器安装本地 bundle 后，右键选「DeepSeek Harness」，同样可以只陪当前会话或记住配对。
+**DeepSeek Harness（DSH）** 走 [`integrations/dsh`](integrations/dsh/README.md) 的 host 插件：在 DSH 插件管理器安装本地 bundle 后，右键选「DeepSeek Harness」，同样可以只陪当前会话或记住配对。Windows 上配对前先在 DSH 把该会话切到「完全权限」；「工作区内修改」会挡住本地配对通道，直接得到 `unconfirmed`。
 
 **想只陪一个会话，就说「哈基米，陪我干活」。** 首次在可信项目接入，按客户端要求审查钩子，再点对应工具选「记住，只等我叫她」。以后打开桌宠，在该项目的新主会话说这句话。等 Agent 确认配对，从下轮起陪你，不用填编号。重启只等你再叫她，不记会话。没确认时见[操作与兼容条件](PAIRING.md)。
 
