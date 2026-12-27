@@ -28,10 +28,13 @@ global `AGENTS.md` edits are needed.
 
 - Normal turn traffic: only the session id, turn number, event name and
   terminal reason. Prompts, messages, tool arguments and paths are not sent.
-- Pairing: for a shell tool call whose command mentions `hachipet_hook.py`,
-  the plugin additionally passes its call id, tool name, command, cwd and the
-  ticket-bearing result to the local `tools/hachipet_hook.py dsh` process.
-  Nothing is sent to the page or to a log; subagent sessions are ignored.
+- Pairing: only when a shell tool call matches HachiPet's exact hook invocation
+  shape (the configured script, `-I -S -B`, a pairing verb and `dsh`) does the
+  plugin additionally pass its call id, tool name, command, cwd and the
+  `HACHI3-<32 hex>` receipt to the local `tools/hachipet_hook.py dsh` process.
+  No other result text is forwarded. It uses DSH's committed event time so a
+  queued P child cannot make the P/I/C ordering fail. Nothing is sent to the
+  page or to a log; subagent sessions are ignored.
 
 ## Current limits
 
@@ -39,6 +42,8 @@ global `AGENTS.md` edits are needed.
   static counterpart.
 - `hookScript` and `python` can be overridden in the bundle config; empty
   values use the repo's `tools/hachipet_hook.py` and `python`/`python3`.
+  A Python override should be `python`/`python3` or a real interpreter path as
+  reported by `sys.executable`, not the Windows `py` launcher.
 - DSH's `session/event` marks subagent sessions; they are skipped. If a plugin
   reload happens mid-turn, that turn has no `turn/start` until the next turn.
 

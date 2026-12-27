@@ -87,16 +87,21 @@ test('only the pairing command and its result carry shell/control fields', async
       inject(_names, cb) { cb({ skills: { register() {} } }) },
     }, { hookScript: script, python: process.env.PYTHON || 'python' })
     const main = { id: 'synthetic-main', header: { delegationDepth: 0, cwd: 'C:/synthetic-project' } }
-    const send = (type, data) => handler(main, { type, data })
-    const command = 'python -I -S -B "D:/x/hachipet_hook.py" bind dsh'
+    const send = (type, data, extra = {}) => handler(main, { type, data, ...extra })
+    const command = 'python -I -S -B "' + script.replace(/\\/g, '/') + '" bind dsh'
+    const ticket = 'HACHI3-' + 'a'.repeat(32)
     send('turn/start', { turn: 11 })
-    send('tool/call', { turn: 11, step: 0, callId: 'call-ok', name: 'pwsh', arguments: JSON.stringify({ command }) })
+    send('tool/call', { turn: 11, step: 0, callId: 'call-ok', name: 'pwsh', arguments: JSON.stringify({ command }) }, { time: 1700000000000 })
     send('tool/call', { turn: 11, step: 0, callId: 'call-plain', name: 'pwsh', arguments: JSON.stringify({ command: 'echo hi' }) })
+    send('tool/call', { turn: 11, step: 0, callId: 'call-read', name: 'pwsh', arguments: JSON.stringify({ command: 'Get-Content ' + JSON.stringify(script) }) })
     send('tool/result', { turn: 11, step: 0, message: {
-      toolCallId: 'call-ok', isError: false, content: [{ type: 'text', text: 'HACHI3-deadbeef\r\n' }],
-    } })
+      toolCallId: 'call-ok', isError: false, content: [{ type: 'text', text: ticket + '\r\n' }],
+    } }, { time: 1700000000200 })
     send('tool/result', { turn: 11, step: 0, message: {
       toolCallId: 'call-plain', isError: false, content: [{ type: 'text', text: 'hi' }],
+    } })
+    send('tool/result', { turn: 11, step: 0, message: {
+      toolCallId: 'call-read', isError: false, content: [{ type: 'text', text: 'file content stays local' }],
     } })
     send('turn/end', { turn: 11, reason: { kind: 'completed' } })
 
@@ -104,7 +109,7 @@ test('only the pairing command and its result carry shell/control fields', async
     let lines = []
     while (Date.now() < deadline) {
       try { lines = readFileSync(out, 'utf8').trim().split('\n').filter(Boolean) } catch {}
-      if (lines.length >= 6) break
+      if (lines.length >= 8) break
       await new Promise((resolve) => setTimeout(resolve, 50))
     }
     const rows = lines.map((line) => JSON.parse(line))
@@ -115,15 +120,22 @@ test('only the pairing command and its result carry shell/control fields', async
     assert.equal(call.tool_name, 'pwsh')
     assert.equal(call.command, command)
     assert.equal(call.cwd, 'C:/synthetic-project')
+    assert.equal(call.event_time_ms, 1700000000000)
     const plain = rows[2]
     assert.deepEqual(Object.keys(plain).sort(), [...base].sort())
-    const result = rows[3]
+    const read = rows[3]
+    assert.deepEqual(Object.keys(read).sort(), [...base].sort())
+    const result = rows[4]
     assert.equal(result.call_id, 'call-ok')
-    assert.equal(result.result_text, 'HACHI3-deadbeef\r\n')
+    assert.equal(result.result_text, ticket)
     assert.equal(result.command, command)
-    const plainResult = rows[4]
+    assert.equal(result.event_time_ms, 1700000000200)
+    const plainResult = rows[5]
     assert.deepEqual(Object.keys(plainResult).sort(), [...base].sort())
+    const readResult = rows[6]
+    assert.deepEqual(Object.keys(readResult).sort(), [...base].sort())
     assert.ok(lines.every((line) => !line.includes('echo hi')))
+    assert.ok(lines.every((line) => !line.includes('file content stays local')))
     dispose?.()
   } finally {
     delete process.env.HACHI_TEST_OUT

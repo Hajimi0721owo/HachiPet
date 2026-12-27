@@ -169,14 +169,18 @@ def dsh_control_event(event, salt, timestamp, source, scope, turn):
     if not verb:
         return None
     call = tag(salt, b"call", turn + b"\0" + call_id.encode())
+    stamp = timestamp
+    millis = event.get("event_time_ms")
+    if isinstance(millis, (int, float)) and not isinstance(millis, bool) and millis > 0:
+        stamp = int(millis * 1000)
     if kind == "tool/call":
-        return pack("P", call, timestamp, scope, tag(salt, b"turn", turn), verb)
+        return pack("P", call, stamp, scope, tag(salt, b"turn", turn), verb)
     if event.get("is_error") is True or not isinstance(event.get("result_text"), str):
         return None
     ticket = receipt(event.get("result_text"))
     if not ticket:
         return None
-    return pack("C", call, timestamp, scope, tag(salt, b"receipt", ticket.encode()), verb=verb)
+    return pack("C", call, stamp, scope, tag(salt, b"receipt", ticket.encode()), verb=verb)
 
 
 def turn_signal(event, source):

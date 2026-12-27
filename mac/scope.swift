@@ -14,9 +14,11 @@ final class SessionScope {
     private static let zero = String(repeating: "0", count: 32)
     private var selected: String?       // nil = authorized all, zero = waiting
     private let requestOnly: Bool
+    private let callWindow: Double
 
-    init(requestOnly: Bool) {
+    init(requestOnly: Bool, callWindow: Double = 90) {
         self.requestOnly = requestOnly
+        self.callWindow = callWindow
         selected = requestOnly ? Self.zero : nil
     }
 
@@ -27,7 +29,7 @@ final class SessionScope {
     private var consumed = [String: Double]()
 
     func expire(_ now: Double) {
-        calls = calls.filter { now - $0.value.time < 90 }
+        calls = calls.filter { now - $0.value.time < callWindow }
         intents = intents.filter { now - $0.value.time < 15 }
         replies = replies.filter { now - $0.value.time < 60 }
         consumed = consumed.filter { now - $0.value < 90 }
