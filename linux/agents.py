@@ -32,7 +32,14 @@ def title(source: str) -> str:
 
 
 def fifo_path(source: str) -> str:
-    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    base = os.environ.get("XDG_CACHE_HOME")
+    if not base:
+        try:
+            from pwd import getpwuid
+            home = getpwuid(os.getuid()).pw_dir
+        except (ImportError, OSError):
+            home = os.path.expanduser("~")
+        base = os.path.join(home, ".cache")
     return os.path.join(base, "hachipet", "local.hachipet.hooks3." + source)
 
 
