@@ -40,7 +40,7 @@ sh linux/build.sh
 build/linux/HachiPet/HachiPet
 ```
 
-GTK4 + WebKitGTK 6.0 是在 Ubuntu 26.04 上验证的透明 WebGL 路径；GTK3 + WebKit2GTK 4.1 在 XWayland 下会残留透明缓冲旧帧，因此不再使用。构建会复用 `tools/stage.py` 的网页素材清单，并把 `linux/hachipet.py`、`linux/agents.py`、`linux/tray.py` 和一个 `HachiPet` 启动器放进输出目录。`linux/tray.py` 只负责托盘图标和发送点击命令，菜单/页面仍在 GTK4 主进程。GNOME Wayland 下外壳会自动用 `GDK_BACKEND=x11`（XWayland）启动，以便定位、置顶和用 XShape 限制鼠标输入区域；没有 XWayland 时会明确退出，不会留下挡住桌面的全屏窗口。没有托盘图标时，再次运行启动器或 `--show` / `--toggle` 可把躲起来的桌宠叫回来，`--quit` 退出正在运行的实例。
+GTK4 + WebKitGTK 6.0 是在 Ubuntu 26.04 上验证的透明 WebGL 路径；GTK3 + WebKit2GTK 4.1 在 XWayland 下会残留透明缓冲旧帧，因此不再使用。构建会复用 `tools/stage.py` 的网页素材清单，并把 `linux/hachipet.py`、`linux/agents.py`、`linux/tray.py` 和一个 `HachiPet` 启动器放进输出目录。`linux/tray.py` 只负责托盘图标和发送点击命令，菜单/页面仍在 GTK4 主进程。GNOME Wayland 下外壳会自动用 `GDK_BACKEND=x11`（XWayland）启动，以便定位、置顶和用 XShape 限制鼠标输入区域；没有 XWayland 时会明确退出，不会留下挡住桌面的全屏窗口。XWayland 在 Wayland 窗口上方收不到全局指针；逗猫棒激活时桌宠窗口会临时占用整个工作区的鼠标输入来跟随鼠标，点宠物外收起逗猫棒并恢复点击穿透。没有托盘图标时，再次运行启动器或 `--show` / `--toggle` 可把躲起来的桌宠叫回来，`--quit` 退出正在运行的实例。
 
 Linux 的 Hook 传输使用 `$XDG_CACHE_HOME/hachipet/local.hachipet.hooks3.<source>` 私有 FIFO。`tools/hachipet_hook.py` 已包含 Linux 分支，`tools/setup.py` 的部署流程与 macOS 相同；实际部署仍按 [GUIDE.md](GUIDE.md) 预览、确认再写入。
 

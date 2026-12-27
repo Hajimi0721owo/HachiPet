@@ -285,6 +285,8 @@ class App:
         self.web_ctx.register_uri_scheme("pet", self._scheme)
         self.debug = os.environ.get("HACHIPET_DEBUG") == "1"
         self.gtk_window_ready = False
+        self.toy_active = False
+        self._toy_button_down = False
         self._install_actions()
         self._build_window()
         self._build_web()
@@ -522,6 +524,8 @@ class App:
         self.ready = False
         self.rects = []
         self.want_pointer = False
+        self.toy_active = False
+        self._toy_button_down = False
         self._apply_shape()
         self.load_generation += 1
         mine = self.load_generation
@@ -580,6 +584,15 @@ class App:
             elif typ == "state":
                 if self.debug:
                     print("state", data, file=sys.stderr, flush=True)
+                toy = bool(data.get("toy"))
+                if toy != self.toy_active:
+                    self.toy_active = toy
+                    if toy:
+                        p = self.x.pointer()
+                        self._toy_button_down = bool(p and (p[2] & (1 << 8)))
+                    else:
+                        self._toy_button_down = False
+                    self._apply_shape()
                 self.state = data
                 self._sync_ready_ui()
             elif typ == "menu":
@@ -625,9 +638,10 @@ class App:
         if not self.window or not self.xid:
             return
         try:
-            if self.menu_open and self.wa is not None:
-                # Let the popover receive clicks on the otherwise
-                # pointer-transparent desktop area, so GTK can dismiss it.
+            if (self.menu_open or self.toy_active) and self.wa is not None:
+                # XWayland only reports the pointer while one of its surfaces
+                # is under it.  A popover or the toy needs clicks/motion over
+                # the whole work area; the normal pet shape stays transparent.
                 rects = [(0, 0, self.wa[2], self.wa[3])]
             else:
                 # Hit rectangles arrive in page CSS pixels. XWayland scales
@@ -678,10 +692,18 @@ class App:
                     self.js(f"PET.pointer({pos[0]},{pos[1]})")
                     self.sent_at = now
                 self._check_idle(now)
-                if self.menu_open:
-                    p = self.x.pointer()
-                    if p and (p[2] & (1 << 8)) and p[3] == self.xid:
-                        self._dismiss_menu()
+                p = self.x.pointer()
+                down = bool(p and (p[2] & (1 << 8)))
+                if self.toy_active:
+                    # The toy needs the whole work area for XWayland pointer
+                    # tracking; a click outside the pet ends the toy and
+                    # restores click-through.
+                    if (down and not self._toy_button_down and not self.menu_open
+                            and not self._pointer_in_pet(pos)):
+                        self.js("PET.toy(false)")
+                    self._toy_button_down = down
+                if self.menu_open and down and p and p[3] == self.xid:
+                    self._dismiss_menu()
         except Exception:
             pass
         # 下次轮询：菜单打开/靠近宠物时快一点，平时 5Hz；隐藏时 1Hz
@@ -695,6 +717,13 @@ class App:
             delay = 0.05 if self._near_pet() else 0.2
         GLib.timeout_add(max(16, int(delay * 1000)), self._poll)
         return False
+
+    def _pointer_in_pet(self, pos: Optional[tuple[int, int]]) -> bool:
+        if pos is None:
+            return False
+        x, y = pos
+        return any(px <= x <= px + w and py <= y <= py + h
+                   for px, py, w, h in self.rects)
 
     def _near_pet(self) -> bool:
         # 没有全局指针位置时保守地按靠近处理；有位置时判断 350px 区域
