@@ -765,7 +765,7 @@ class App:
         if (now - self.last_idle_told[1] >= 10 or self.last_idle_told[1] == 0
                 or real < told - (1 if told > 60 else 15) or real > told + 15):
             self.last_idle_told = (real, now)
-            self.js(f"PET.user({real:.3f},False)")
+            self.js(f"PET.user({real:.3f},false)")
 
     def _idle_timer_start(self) -> None:
         if self.idle_timer:
