@@ -283,6 +283,33 @@ def exercise(home, swift, proc, name):
     assert not page(1)
     print("OK dsh begin, heartbeat, completed-only stop, durations, cancel reasons, two turns, subagent")
 
+    if swift or sys.platform == "win32":
+        assert ask("stop") == "stopped"
+        assert ask("remember dsh") == "ready"
+        assert page(0) == []
+        call = "dsh-pair-call"
+        script = Path(hook.__file__).resolve().as_posix()
+        command = f'python -I -S -B "{script}" bind dsh'
+        common = dict(turn=91, session=ROOT, call_id=call, tool_name="pwsh", command=command, cwd=str(home))
+        send("dsh", dsh_event("tool/call", **common), 0)
+        ticket = uuid.uuid4().hex
+        micros = int((T + 0.1) * 1000000)
+        if swift:
+            assert hook.write_fifo(pipe("dsh"), lambda salt: hook.intent(salt, micros, "dsh", "b", ticket))
+        else:
+            with mmap.mmap(-1, hook.MAP_SIZE, tagname=name + "dsh") as shared:
+                salt = shared[:16]
+                assert salt != bytes(16)
+                frame = hook.intent(salt, micros, "dsh", "b", ticket)
+                assert frame and frame[:1] == b"I" and hook.enqueue(shared, salt, frame)
+        send("dsh", dsh_event("tool/result", result_text="HACHI3-" + ticket + "\r\n", is_error=False, **common), 0.2)
+        send("dsh", dsh_event("turn/start", turn=91, session=ROOT), 0.3)
+        paired = page(1)
+        assert len(paired) == 1 and paired[0]["who"] == "DeepSeek Harness"
+        send("dsh", dsh_event("turn/start", turn=91, session=OTHER), 0.4)
+        assert page(2) == paired
+        print("OK dsh pairing P/I/C selects only the requesting main session")
+
     reset(*SOURCES)
     for source in SOURCES:
         fire(source, "PreInvocation" if source == "ant" else "UserPromptSubmit", 0)
