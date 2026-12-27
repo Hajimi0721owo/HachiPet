@@ -80,7 +80,7 @@ class _XWMHints(ctypes.Structure):
 
 
 class _X11:
-    """XWayland 上 GTK4 不提供的窗口操作：工作区、定位、置顶、输入形状。"""
+    """XWayland 上 GTK4 不提供的窗口操作：定位、置顶、输入形状。"""
 
     def __init__(self):
         self.x11 = ctypes.CDLL("libX11.so.6")
@@ -95,12 +95,6 @@ class _X11:
         self.root = self.x11.XDefaultRootWindow(self.dpy)
         self.x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
         self.x11.XInternAtom.restype = ctypes.c_ulong
-        self.x11.XGetWindowProperty.argtypes = [
-            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_long,
-            ctypes.c_long, ctypes.c_int, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong),
-            ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_ulong),
-            ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.POINTER(ctypes.c_ubyte))]
-        self.x11.XGetWindowProperty.restype = ctypes.c_int
         self.x11.XFree.argtypes = [ctypes.c_void_p]
         self.x11.XFree.restype = ctypes.c_int
         self.x11.XChangeProperty.argtypes = [
@@ -144,35 +138,7 @@ class _X11:
     def atom(self, name: bytes) -> int:
         return self.x11.XInternAtom(self.dpy, name, 0)
 
-    def _get_prop(self, win: int, name: bytes):
-        atype = ctypes.c_ulong()
-        fmt = ctypes.c_int()
-        nitems = ctypes.c_ulong()
-        left = ctypes.c_ulong()
-        data = ctypes.POINTER(ctypes.c_ubyte)()
-        rc = self.x11.XGetWindowProperty(
-            self.dpy, win, self.atom(name), 0, 64, 0, 0,
-            ctypes.byref(atype), ctypes.byref(fmt), ctypes.byref(nitems),
-            ctypes.byref(left), ctypes.byref(data))
-        if rc != 0 or not data:
-            return None
-        try:
-            if fmt.value == 32:
-                vals = tuple(ctypes.cast(data, ctypes.POINTER(ctypes.c_ulong))[i]
-                             for i in range(nitems.value))
-            else:
-                vals = bytes(ctypes.cast(data, ctypes.POINTER(ctypes.c_ubyte))[:nitems.value])
-        finally:
-            self.x11.XFree(data)
-        return vals
-
-    def workarea(self) -> Optional[tuple[int, int, int, int]]:
-        vals = self._get_prop(self.root, b"_NET_WORKAREA")
-        if vals and len(vals) >= 4:
-            return tuple(vals[:4])
-        return None
-
-    def pointer(self) -> Optional[tuple[int, int, int]]:
+    def pointer(self) -> Optional[tuple[int, int, int, int]]:
         rr = ctypes.c_ulong()
         cr = ctypes.c_ulong()
         rx = ctypes.c_int()
@@ -253,6 +219,8 @@ class App:
         self.app = application
         self.window: Optional[Gtk.Window] = None
         self.view: Optional[WebKit.WebView] = None
+        self.stage: Optional[Gtk.Fixed] = None
+        self.view_pos = (0, 0)
         self.manager: Optional[WebKit.UserContentManager] = None
         self.tray = None
         self.ready = False
@@ -295,28 +263,31 @@ class App:
         self._agent_timer_start()
 
     # ------------------------------------------------------------------ window
-    def _monitor_scale(self) -> float:
-        try:
-            monitors = Gdk.Display.get_default().get_monitors()
-            if monitors.get_n_items():
-                return float(monitors.get_item(0).get_scale())
-        except Exception:
-            pass
-        return 1.0
+    def _layout(self) -> None:
+        # 多屏共用一个静止的透明窗口。工作区只决定落点，屏缝处不搬窗口。
+        display = Gdk.Display.get_default()
+        monitors = list(display.get_monitors())
+        primary = display.get_primary_monitor()
+        monitors.sort(key=lambda m: m != primary)
+        bounds = [m.get_geometry() for m in monitors]
+        left = min(r.x for r in bounds)
+        top = min(r.y for r in bounds)
+        width = max(r.x + r.width for r in bounds) - left
+        height = max(r.y + r.height for r in bounds) - top
+
+        def relative(r):
+            return (r.x - left, r.y - top, r.width, r.height)
+
+        self.screens = [(relative(g), relative(m.get_workarea()))
+                        for g, m in zip(bounds, monitors)]
+        self.wa = self.screens[0][1]
+        self.desktop = (left, top, width, height)
+        if len(monitors) == 1:
+            self.desktop = (left + self.wa[0], top + self.wa[1], *self.wa[2:])
+            self.wa = (0, 0, *self.wa[2:])
 
     def _build_window(self) -> None:
-        self.scale = self._monitor_scale()
-        wa = self.x.workarea()
-        if wa is None:
-            try:
-                display = Gdk.Display.get_default()
-                monitor = display.get_monitors().get_item(0)
-                g = monitor.get_geometry()
-                wa = (int(g.x * self.scale), int(g.y * self.scale),
-                      int(g.width * self.scale), int(g.height * self.scale))
-            except Exception:
-                wa = (0, 0, 1920, 1200)
-        self.wa = wa
+        self._layout()
         self.window = Gtk.Window(application=self.app)
         w = self.window
         w.set_title(APP_NAME)
@@ -333,8 +304,10 @@ class App:
         css.load_from_data(b"window.hachipet { background-color: transparent; box-shadow: none; }")
         Gtk.StyleContext.add_provider_for_display(
             Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        w.set_default_size(max(1, int(round(wa[2] / self.scale))),
-                           max(1, int(round(wa[3] / self.scale))))
+        w.set_default_size(*self.desktop[2:])
+        if len(self.screens) > 1:
+            # 部分窗口管理器会把默认尺寸缩到单屏大小。
+            w.set_size_request(*self.desktop[2:])
         w.insert_action_group("win", self.actions)
         try:
             w.connect("close-request", self._on_close_request)
@@ -362,9 +335,12 @@ class App:
         self.manager.register_script_message_handler("pet")
         self.manager.connect("script-message-received::pet", self._on_message)
         try:
+            init = FAIL_SCRIPT
+            if len(self.screens) > 1:
+                init += f"window.petScreens = {_json(self.screens)};"
             script = WebKit.UserScript.new(
-                FAIL_SCRIPT, WebKit.UserContentInjectedFrames.TOP_FRAME,
-                WebKit.UserScriptInjectionTime.START)
+                init, WebKit.UserContentInjectedFrames.TOP_FRAME,
+                WebKit.UserScriptInjectionTime.START, None, None)
             self.manager.add_script(script)
         except Exception:
             pass
@@ -407,7 +383,17 @@ class App:
             pass
         if self.window is None:
             return
-        self.window.set_child(self.view)
+        # 透明窗口保持不动，只让 WebKit 合成一块屏幕大小的区域。
+        if len(self.screens) > 1:
+            width = max(area[2] for _, area in self.screens)
+            height = max(area[3] for _, area in self.screens)
+            self.view_limit = (self.desktop[2] - width, self.desktop[3] - height)
+            self.view.set_size_request(width, height)
+            self.stage = Gtk.Fixed()
+            self.stage.put(self.view, 0, 0)
+            self.window.set_child(self.stage)
+        else:
+            self.window.set_child(self.view)
         self.window.realize()
         surface = self.window.get_surface()
         if surface is not None:
@@ -421,8 +407,7 @@ class App:
                 pass
             self.x.set_window_props(self.xid)
             self.x.no_focus(self.xid)
-            if self.wa is not None:
-                self.x.move(self.xid, self.wa[0], self.wa[1])
+            self.x.move(self.xid, self.desktop[0] * self.scale, self.desktop[1] * self.scale)
             self._apply_shape()
         self.window.present()
         if self.xid:
@@ -523,6 +508,8 @@ class App:
             return
         self.ready = False
         self.rects = []
+        if len(self.screens) > 1:
+            self.wa = self.screens[0][1]
         self.want_pointer = False
         self.toy_active = False
         self._toy_button_down = False
@@ -557,6 +544,15 @@ class App:
         self.gave_up = False
         self.load_page()
 
+    def _move_view(self, pos) -> None:
+        if self.stage is None or not isinstance(pos, list) or len(pos) != 2:
+            return
+        if not all(type(v) is int and 0 <= v <= limit for v, limit in zip(pos, self.view_limit)):
+            return
+        if tuple(pos) != self.view_pos:
+            self.view_pos = tuple(pos)
+            self.stage.move(self.view, *pos)
+
     def _on_message(self, _manager, result) -> None:
         try:
             if hasattr(result, "get_js_value"):
@@ -576,7 +572,13 @@ class App:
                     if isinstance(r, (list, tuple)) and len(r) == 4:
                         rects.append((int(r[0]), int(r[1]), int(r[2]), int(r[3])))
                 self.rects = rects
+                self._move_view(data.get("view"))
                 self._apply_shape()
+            elif typ == "screen" and len(self.screens) > 1:
+                index = data.get("index")
+                if type(index) is int and 0 <= index < len(self.screens):
+                    self.wa = self.screens[index][1]
+                    self._apply_shape()
             elif typ == "want":
                 self.want_pointer = bool(data.get("pointer"))
                 self.every = max(16.0, float(data.get("every") or 16))
@@ -642,7 +644,7 @@ class App:
                 # XWayland only reports the pointer while one of its surfaces
                 # is under it.  A popover or the toy needs clicks/motion over
                 # the whole work area; the normal pet shape stays transparent.
-                rects = [(0, 0, self.wa[2], self.wa[3])]
+                rects = [tuple(int(v * self.scale) for v in self.wa)]
             else:
                 # Hit rectangles arrive in page CSS pixels. XWayland scales
                 # the X11 window (2x here) while the viewport stays logical.
@@ -1049,6 +1051,8 @@ class App:
             self._apply_shape()
             pop.set_has_arrow(False)
             px, py = self._root_pointer()
+            px -= self.view_pos[0]
+            py -= self.view_pos[1]
             width = self.view.get_width() or 1
             height = self.view.get_height() or 1
             rect = Gdk.Rectangle()

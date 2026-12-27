@@ -4,12 +4,15 @@ Mac 用 WKWebView 加载 `pet://app/index.html`。Windows 把 `https://hachipet.
 
 ## 页面发给外壳
 
-Mac 和 Linux 用 `webkit.messageHandlers.pet`，Windows 用 `chrome.webview.postMessage`。坐标是工作区左上角起算的 CSS 像素。
+Mac 和 Linux 用 `webkit.messageHandlers.pet`，Windows 用 `chrome.webview.postMessage`。坐标是窗口左上角起算的 CSS 像素。单屏窗口对应工作区。
+
+Linux 多屏时窗口覆盖桌面，外壳在页面加载前注入 `window.petScreens`。每项是 `[屏幕边界, 工作区]`，两个矩形都用 `[x,y,w,h]`，主屏排第一。拖动时透明窗口和坐标原点保持不变，内部 WebView 随桌宠平移，尺寸按各工作区的最大宽度和最大高度确定。松手后桌宠在目标工作区落地。
 
 | type | 字段与用途 |
 | --- | --- |
 | ready | 页面加载结束。正常启动不会因此读取任何会话 |
-| hit | rects 是一组 [x,y,w,h]。决定接收鼠标的范围，工作时只盖住头部 |
+| hit | rects 是一组 [x,y,w,h]。决定接收鼠标的范围，工作时只盖住头部。Linux 多屏时另带 `view: [x,y]`，表示 WebView 在窗口中的左上角。`rects` 已是窗口坐标，无需再加 `view` |
+| screen | Linux 多屏松手换屏时发送目标屏的零基索引 `index`。外壳据此限定菜单和逗猫棒的输入区域 |
 | want | pointer 和 every 表示是否需要持续传递光标及间隔毫秒数 |
 | menu | 在光标处显示菜单 |
 | state | muted、toy、asleep、grow、size、skin、acts（当前小动作名列表）、long（能否变长）。follow 只表示允许自动变长，与钩子授权无关 |
@@ -21,7 +24,7 @@ Mac 和 Linux 用 `webkit.messageHandlers.pet`，Windows 用 `chrome.webview.pos
 | agents(list) | 每项含 id、who、start 和 working。id 是观察期间的随机编号，who 是 Claude Code、Codex、Antigravity 或 DeepSeek Harness，start 用 Unix 秒。仅正常收工行附 end，表示钩子收工的 Unix 秒。working 为布尔值，各来源都可用 null 表示暂时未知。页面看不到来源的原始标识 |
 | stopAgents(who?) | 撤掉指定来源的任务、待报、气泡及排队中的报信声。无参数表示全部。原生端先关闭相应入口 |
 | user(seconds, watching) | 观察期间的键鼠空闲时长及视频判断。Windows 的 watching 固定为 false |
-| pointer(x,y) | 光标相对工作区的位置，可在窗口外 |
+| pointer(x,y) | 光标相对窗口的位置，可在窗口外 |
 | setSize、home、skin | 0.75、1 或 1.4 倍。坐着时回到右侧。原版用 anime，糖猫玩偶用 tang，人形用 human |
 | act(name?) | 无参数随机挑选。只允许当前皮肤支持的动作，人形禁用长度和快进，跳舞只在糖猫可选 |
 | grow、toy、mute、demo | 长度用 none、little、free。玩具和静音用布尔值。快进使用模拟时钟 |

@@ -7,7 +7,7 @@ from shutil import copyfile
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
-CODE = "index.html acts.js body.js brain.js dance.js doll.js draw.js fx.js gl.js grow.js pet.js skins.js skits.js sound.js toy.js ui.js".split()
+CODE = "index.html acts.js body.js brain.js dance.js doll.js draw.js fx.js gl.js grow.js pet.js skins.js skits.js sound.js toy.js ui.js viewport.js".split()
 FISH = ["eat_a", "eat_b", "eat_c"]
 SKITS = {
     "anime": {"eat": FISH, "bath": ["bath_a", "bath_b"]},

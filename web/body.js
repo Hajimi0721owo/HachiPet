@@ -15,7 +15,7 @@ const HAUL = 420, ICE = 2, SLOW = 110, FAST = 2800;
 
 export class Body {
   constructor(dim) {            // dim: { nat 腋下到脚的自然长度, sitH 坐高, half 身体半宽, head 腋下到头顶, side 贴边站时离屏幕边多远, doll 不变长 }
-    this.dim = dim; this.mode = 'sit';
+    this.dim = dim; this.mode = 'sit'; this.landing = null;
     this.H = { x: 0, y: 0, vx: 0, vy: 0 }; this.F = { x: 0, y: 0, vx: 0, vy: 0 };
     this.q = 1; this.qv = 0; this.shear = 0; this.tilt = 0; this.jelly = 0; this.jt = 0;
     this.hold = 0; this.sv = 0; this.dent = 0; this.thrown = false; this.pull = null; this.aim = null; this.grow = this.act = null; this.events = [];
@@ -35,6 +35,29 @@ export class Body {
     else { this.grow = this.aim = this.act = this.dangle = null; this.pull = { x0: x, y0: y, x, y }; this.mode = 'held'; }
   }
   drag(x, y) { if (this.pull) { this.pull.x = x; this.pull.y = y; } }
+  // 只有拖拽期间放宽边界。经过上方屏幕时，脚仍可悬在下方屏幕。
+  dragBounds(left, right, floor) {
+    if (!this.pull) return;
+    this.pull.left = left; this.pull.right = right;
+    if (floor > this.floor) {
+      if (this.mode === 'sit' && this.pull.y < floor - this.dim.sitH) {
+        this.pop();
+        this.H.y = this.F.y - this.dim.sitH * .5;
+      }
+      this.floor = floor;
+    }
+  }
+  dropAt(dx, dy, w, floor) {
+    if (!this.pull) return;
+    for (const p of [this.H, this.F]) { p.x += dx; p.y += dy; }
+    this.w = w; this.floor = floor;
+    // 松在屏缝上时，身体可能还横跨两屏。让它平滑收回工作区。
+    const x = this.F.x - clamp(this.F.x, 40, w - 40), y = Math.max(0, this.F.y - floor);
+    this.landing = x || y ? { x, y } : null;
+    if (this.landing) {
+      for (const p of [this.H, this.F]) { p.x -= x; p.y -= y; }
+    }
+  }
   release() {
     if (!this.pull) return;
     this.pull = null; const v = this.mode === 'held' ? this.H.vx : this.F.vx; this.thrown = Math.abs(v) > SLOW;      // 看手的速度：手停了脚还在荡，不算甩
@@ -90,7 +113,13 @@ export class Body {
     this.jt += dt; this.jelly *= Math.exp(-3.2 * dt);
     const lean = this.mode === 'sit' || this.mode === 'grow' || this.mode === 'act' ? 0 : this.dim.doll ? clamp(Math.atan2(F.x - H.x, F.y - H.y) * .5, -.5, .5) : clamp(-H.vx * .00035, -.4, .4);
     this.tilt += (lean - this.tilt) * (1 - Math.exp(-10 * dt));
-    F.x = clamp(F.x, 40, this.w - 40);
+    F.x = this.limitX(F.x);
+    if (this.landing) {
+      const distance = Math.hypot(this.landing.x, this.landing.y);
+      const k = Math.max(Math.exp(-16 * dt), 1 - 1200 * dt / distance);
+      this.landing.x *= k; this.landing.y *= k;
+      if (distance * k < .25) this.landing = null;
+    }
   }
 
   stepGrow(dt) {
@@ -112,6 +141,7 @@ export class Body {
     F.x += dx * 1.8 * dt; if (Math.abs(dx) > max) F.x += (dx - Math.sign(dx) * max) * (1 - Math.exp(-10 * dt));
   }
 
+  limitX(x) { return clamp(x, (this.pull?.left ?? 0) + 40, (this.pull?.right ?? this.w) - 40); }
   stepSit(dt) {
     const { F } = this;
     if (!this.planted) {                             // 小跳在空中
@@ -124,7 +154,7 @@ export class Body {
       if (Math.hypot(dx, dy) > 5) this.pull.slip = true;                                    // 点一下手会抖，抖这么点不算拖
       const p = dy / S - Math.min(.4, Math.abs(dx) / S * .12);                              // 横着拖得远，手难免往上飘，多让一点
       target = 1 + clamp(p, -.25, .42) * .8; if (p > .42) return this.pop();
-      const to = clamp(this.pull.at + (this.pull.slip ? dx : 0), 40, this.w - 40);
+      const to = this.limitX(this.pull.at + (this.pull.slip ? dx : 0));
       F.vx += ((to - F.x) * HAUL - F.vx * 34) * dt; F.x += F.vx * dt;
     } else if (free && F.vx) this.coast(dt);
     target += this.dent * .3;
