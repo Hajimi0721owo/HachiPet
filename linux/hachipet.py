@@ -248,6 +248,8 @@ class App:
         self.scale = 1.0
         self.actions = Gio.SimpleActionGroup()
         self.menu_popover = None
+        self.menu_key = None
+        self.menu_pending = False
         self.menu_open = False
         self.web_ctx = WebKit.WebContext.get_default()
         self.web_ctx.register_uri_scheme("pet", self._scheme)
@@ -335,7 +337,7 @@ class App:
         self.manager.register_script_message_handler("pet")
         self.manager.connect("script-message-received::pet", self._on_message)
         try:
-            init = FAIL_SCRIPT
+            init = FAIL_SCRIPT + "window.petKeepAudioActive = true;"
             if len(self.screens) > 1:
                 init += f"window.petScreens = {_json(self.screens)};"
             script = WebKit.UserScript.new(
@@ -596,9 +598,9 @@ class App:
                         self._toy_button_down = False
                     self._apply_shape()
                 self.state = data
-                self._sync_ready_ui()
-            elif typ == "menu":
-                GLib.idle_add(self.show_menu)
+            elif typ == "menu" and not self.menu_pending:
+                self.menu_pending = True
+                GLib.idle_add(self._menu_after_release)
             elif typ == "failed":
                 self._page_failed()
             elif typ == "ready":
@@ -617,6 +619,8 @@ class App:
         self._apply_shape()
         self._agent_timer_start()
         self._idle_timer_start()
+        # 在首次右键之前用空闲时间创建菜单，不显示也不抓取鼠标。
+        GLib.idle_add(self._prepare_menu)
         if os.environ.get("HACHIPET_TEST_MENU") == "1":
             GLib.timeout_add(500, self.show_menu)
         if os.environ.get("HACHIPET_TEST_CONTEXTMENU") == "1":
@@ -631,10 +635,6 @@ class App:
         self.js("window.dispatchEvent(new MouseEvent('contextmenu',"
                 f"{{clientX:{x},clientY:{y},bubbles:true,cancelable:true}}))")
         return False
-
-    def _sync_ready_ui(self) -> None:
-        # 菜单每次打开时重新构建，这里不需要刷新打开中的菜单；只处理菜单可用性。
-        pass
 
     def _apply_shape(self) -> None:
         if not self.window or not self.xid:
@@ -693,8 +693,8 @@ class App:
                         and (changed or now - self.sent_at >= self.every / 1000.0)):
                     self.js(f"PET.pointer({pos[0]},{pos[1]})")
                     self.sent_at = now
-                self._check_idle(now)
-                p = self.x.pointer()
+                # 桌面空闲时长由 _idle_tick 查询，避免在鼠标轮询里同步等待 D-Bus。
+                p = self.x.pointer() if self.toy_active or self.menu_open else None
                 down = bool(p and (p[2] & (1 << 8)))
                 if self.toy_active:
                     # The toy needs the whole work area for XWayland pointer
@@ -1022,12 +1022,49 @@ class App:
     def _root_pointer(self) -> tuple[int, int]:
         return self._pointer_pos() or (0, 0)
 
-    def _on_menu_closed(self, pop) -> None:
-        if self.menu_popover is pop:
-            self.menu_popover = None
-            self.menu_open = False
-            self._apply_shape()
-        GLib.idle_add(pop.unparent)
+    def _menu_after_release(self) -> bool:
+        # WebKit 在右键按下时就发送 contextmenu。让原控件先收到松开事件，
+        # 避免弹出菜单在同一次点击中途接管 GTK 的指针抓取。
+        if self.closing or not self.window.get_visible():
+            self.menu_pending = False
+            return False
+        pointer = self.x.pointer()
+        if pointer and pointer[2] & Gdk.ModifierType.BUTTON3_MASK:
+            GLib.timeout_add(12, self._menu_after_release)
+        else:
+            self.menu_pending = False
+            self.show_menu()
+        return False
+
+    def _prepare_menu(self) -> None:
+        if self.closing or self.menu_open:
+            return
+        # 页面每次右键都会重发 state。只在菜单内容变化时更新 GTK 控件。
+        sources = tuple((self.watch.enabled(src), src in self.watch.remembered)
+                        for src in SOURCES)
+        key = (self.state, self.ready, self.gave_up, sources)
+        if self.menu_key == key:
+            return
+        model = self._build_menu()
+        if self.menu_popover is None:
+            pop = Gtk.PopoverMenu.new_from_model(model)
+            pop.set_has_arrow(False)
+            pop.connect("closed", self._on_menu_closed)
+            self.menu_popover = pop
+        else:
+            self.menu_popover.set_menu_model(model)
+        self.menu_key = key
+
+    def _on_menu_closed(self, _pop) -> None:
+        self.menu_open = False
+        self._apply_shape()
+        GLib.idle_add(self._detach_menu)
+
+    def _detach_menu(self) -> bool:
+        pop = self.menu_popover
+        if not self.menu_open and pop is not None and pop.get_parent() is not None:
+            pop.unparent()
+        return False
 
     def _dismiss_menu(self) -> None:
         if self.menu_popover is not None:
@@ -1039,17 +1076,14 @@ class App:
         try:
             if self.window and not self.window.get_visible():
                 self.show_window()
-            if self.menu_popover is not None:
-                try:
-                    self.menu_popover.popdown()
-                except Exception:
-                    pass
-            model = self._build_menu()
-            pop = Gtk.PopoverMenu.new_from_model(model)
-            pop.set_parent(self.view)
+            if self.menu_open:
+                self._dismiss_menu()
+            self._prepare_menu()
+            pop = self.menu_popover
+            if pop.get_parent() is None:
+                pop.set_parent(self.view)
             self.menu_open = True
             self._apply_shape()
-            pop.set_has_arrow(False)
             px, py = self._root_pointer()
             px -= self.view_pos[0]
             py -= self.view_pos[1]
@@ -1061,8 +1095,6 @@ class App:
             rect.width = 1
             rect.height = 1
             pop.set_pointing_to(rect)
-            self.menu_popover = pop
-            pop.connect("closed", lambda *_a, p=pop: self._on_menu_closed(p))
             pop.popup()
         except Exception as exc:
             self.menu_open = False
@@ -1131,6 +1163,8 @@ class App:
         if self.closing:
             return
         self.closing = True
+        if self.menu_popover is not None and self.menu_popover.get_parent() is not None:
+            self.menu_popover.unparent()
         try:
             self.watch.shutdown()
         except Exception:

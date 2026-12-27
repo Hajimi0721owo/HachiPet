@@ -45,8 +45,8 @@ def exercise(scale):
         xt.XTestFakeMotionEvent(dpy, -1, x * scale, y * scale, ctypes.c_ulong(0))
         host.x.x11.XFlush(dpy)
 
-    def button(down):
-        xt.XTestFakeButtonEvent(dpy, 1, down, ctypes.c_ulong(0))
+    def button(down, number=1):
+        xt.XTestFakeButtonEvent(dpy, number, down, ctypes.c_ulong(0))
         host.x.x11.XFlush(dpy)
 
     def head():
@@ -111,9 +111,62 @@ def exercise(scale):
         anchored, rect = host.menu_popover.get_pointing_to()
         vx, vy = host.view_pos
         assert anchored and (rect.x + vx, rect.y + vy) == (1201, y)
+        menu = host.menu_popover
+        model = menu.get_menu_model()
         host._dismiss_menu()
         until(lambda: not host.menu_open)
-        print(f"PASS Linux {scale}x drag across three displays, release, click-through, re-grab and menu")
+        until(lambda: menu.get_parent() is None)
+        move(*map(int, head()))
+        until(over_window)
+        button(True, 3)
+        until(lambda: host.menu_pending)
+        assert not host.menu_open, "右键松开前不应转移指针抓取"
+        button(False, 3)
+        until(lambda: host.menu_open)
+        assert host.menu_popover is menu, "重复打开菜单不应重建控件"
+        # 在实际弹出的 GTK 菜单里点选“小只”，确认页面收到命令。
+        def children(widget):
+            yield widget
+            child = widget.get_first_child()
+            while child is not None:
+                yield from children(child)
+                child = child.get_next_sibling()
+
+        label = next(w for w in children(menu)
+                     if isinstance(w, Gtk.Label) and "小只" in w.get_text())
+        until(lambda: label.get_mapped() and label.get_width() > 0)
+        wait(250)  # 弹出动画完成后再读取 X11 窗口的最终位置。
+        ok, bounds = label.compute_bounds(menu)
+        assert ok
+        ox, oy = host.x.origin(menu.get_surface().get_xid())
+        move(int(ox / scale + bounds.get_x() + bounds.get_width() / 2),
+             int(oy / scale + bounds.get_y() + bounds.get_height() / 2))
+        wait(50)
+        button(True)
+        wait(30)
+        button(False)
+        until(lambda: not host.menu_open)
+        until(lambda: host.state.get("size") == 0.75)
+        until(lambda: menu.get_parent() is None)
+        host.show_menu()
+        assert host.menu_popover.get_menu_model() != model, "调整大小后菜单应刷新"
+        # 停留超过音频的 3 秒休眠时间，点空白关闭后立即拖动。
+        wait(3300)
+        move(2200, 50)
+        wait(50)
+        button(True)
+        wait(70)
+        button(False)
+        until(lambda: not host.menu_open)
+        until(lambda: menu.get_parent() is None)
+        start = time.monotonic()
+        grab()
+        move(1650, 480)
+        until(lambda: abs(head()[0] - 1650) < 20)
+        delay = time.monotonic() - start
+        button(False)
+        assert delay < 1, f"关菜单后拖动卡住 {delay:.2f} 秒"
+        print(f"PASS Linux {scale}x drag across three displays, release, click-through, re-grab and menu, post-menu drag {delay * 1000:.0f} ms")
     finally:
         host.quit()
 

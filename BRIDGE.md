@@ -6,6 +6,8 @@ Mac 用 WKWebView 加载 `pet://app/index.html`。Windows 把 `https://hachipet.
 
 Mac 和 Linux 用 `webkit.messageHandlers.pet`，Windows 用 `chrome.webview.postMessage`。坐标是窗口左上角起算的 CSS 像素。单屏窗口对应工作区。
 
+Linux 外壳在加载前设置 `window.petKeepAudioActive = true`。静音启动时不创建音频上下文。首次开启声音后保留上下文，避免 WebKitGTK 从休眠恢复时阻塞拖动。再次静音会停止播放。
+
 Linux 多屏时窗口覆盖桌面，外壳在页面加载前注入 `window.petScreens`。每项是 `[屏幕边界, 工作区]`，两个矩形都用 `[x,y,w,h]`，主屏排第一。拖动时透明窗口和坐标原点保持不变，内部 WebView 随桌宠平移，尺寸按各工作区的最大宽度和最大高度确定。松手后桌宠在目标工作区落地。
 
 | type | 字段与用途 |

@@ -4,6 +4,7 @@ function followAxis(pos, foot, head, size, total) {
   const pad = Math.min(280, size / 3);
   const low = Math.max(head + pad, foot + 100) - size;
   const high = Math.min(head - pad, foot - 100);
+  // GTK 移动和 WebKit 绘制可能错开一帧，只移到最近的安全边界，避免旧画面闪到远处。
   const next = low <= high ? Math.max(low, Math.min(pos, high))
     : head + (foot > head ? -pad : pad - size);
   return Math.round(Math.max(0, Math.min(next, total - size)));

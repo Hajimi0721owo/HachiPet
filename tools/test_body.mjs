@@ -62,4 +62,19 @@ b.dropAt(0, 800, 1400, 794); b.release(); run(b, 3);
 ok('向上跨屏松手后在新地面坐下', b.mode === 'sit' && b.F.y === 794 && !b.landing);
 b = mk(); b.grab(700, 830); b.drag(700, 910); b.dragBounds(0, 1400, 1700); run(b, .4);
 ok('向下跨屏拎起', b.mode === 'held' && Math.abs(b.H.y - 910) < 1 && b.F.y < 1600);
+// WebKit 和 GTK 可能相差一帧。匀速拖动时，视口不能突然比桌宠移动得更远。
+const pan = new Viewport([[[0, 0, 2800, 1800], [0, 0, 2800, 1800]]]);
+b = mk(); b.grab(700, 830);
+let maxStep = 0, visible = true;
+for (let i = 0; i <= 600; i++) {
+  const step = Math.min(i, 600 - i);
+  b.F.x = 700 + step * 5;
+  b.F.y = 500 + step * 3;
+  const { viewX, viewY } = pan;
+  pan.follow(b, false, 1400, 900);
+  maxStep = Math.max(maxStep, Math.abs(pan.viewX - viewX), Math.abs(pan.viewY - viewY));
+  visible &&= pan.left <= b.F.x && b.F.x < pan.left + 1400 &&
+    pan.top <= b.F.y - b.dim.sitH && b.F.y < pan.top + 900;
+}
+ok('长距离往返拖动保持可见，视口不跳变', visible && maxStep <= 5, '最大平移 ' + maxStep);
 process.exit(bad ? 1 : 0);

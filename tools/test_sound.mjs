@@ -458,4 +458,27 @@ for (const reason of ['醒得太慢', '静音', '时钟冻结', '被替换']) {
   await go(100);
   ok('快进演示仍说原台词，不消耗真实报信冷却', speaker.voiceAt === previous && heard(0, 'line')[0]?.buffer.name === 'long_a');
 }
+{
+  timers = [];
+  C = null;
+  globalThis.petKeepAudioActive = true;
+  const { sound } = await import(src + ++round);
+  delete globalThis.petKeepAudioActive;
+  sound.on = false;
+  sound.init();
+  await go(3500);
+  sound.init();
+  ok('Linux 静音启动和拖动不打开音频设备', C === null);
+  sound.on = true;
+  await go(4000);
+  ok('Linux 出声后空闲不反复挂起音频', sound.loaded === 10 && sound.state === 'running');
+  sound.hop();
+  await go(100);
+  ok('Linux 开启声音后可以播放', C?.played.length === 1);
+  sound.on = false;
+  sound.init();
+  sound.hop();
+  await go(100);
+  ok('Linux 再次静音时不播放', C?.played.length === 1);
+}
 process.exit(bad ? 1 : 0);

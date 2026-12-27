@@ -1,5 +1,7 @@
 // 声音：台词是 HachiMic 配的（voice/*.m4a），啵、弹簧、小碎步是现场合成的
 const LINES = ['done_a', 'done_b', 'long_a', 'hang_a', 'pop_a', 'pop_b', 'panic_a', 'hug_a', 'wake_a', 'poke_a'];
+// 部分 WebKitGTK 环境中 resume() 会同步卡住页面数秒。按需启动，避免空闲后反复唤醒。
+const keepActive = globalThis.petKeepAudioActive === true;
 const WAIT = { line: 1000, blip: 250 };          // 正常休眠后的唤醒宽限，毫秒
 const STALL = 150, MOST = 3;
 const FUSS = { gap: 12, own: 40 };
@@ -126,7 +128,7 @@ function ready(gesture = false) {
     resuming = true;
     ctx.resume().then(() => { resuming = false; }, () => { resuming = false; });
   }
-  nap();
+  if (!keepActive) nap();
 }
 
 function tone(f0, f1, dur, vol, type) {
@@ -147,8 +149,12 @@ function tone(f0, f1, dur, vol, type) {
 }
 
 export const sound = {
-  init() { ready(true); },
-  set on(value) { on = value; if (!on) cancel(); },
+  init() { if (on || !keepActive) ready(true); },
+  set on(value) {
+    on = value;
+    if (!on) cancel();
+    else if (keepActive && !ctx) ready();
+  },
   get on() { return on; },
   get state() { return ctx?.state; },
   get loaded() { return Object.keys(bufs).length; },
