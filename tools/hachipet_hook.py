@@ -125,6 +125,32 @@ def ant_signal(event, stop, root):
     return action, root.bytes
 
 
+def dsh_signal(event):
+    """Map the DSH bridge's compact session/event payload to a Hooks 3 action.
+
+    DSH is a plugin host, not a command-hook client. Its bridge plugin sends
+    only the session id, turn number, event type and terminal reason: never
+    messages, tool arguments or paths. `turn/start` opens the turn; step and
+    tool activity keep it alive; only a completed `turn/end` reports success.
+    """
+    session = event.get("session_id")
+    turn = event.get("turn")
+    if not valid_id(session) or type(turn) is not int or turn < 0:
+        return None
+    if event.get("subagent") is True:
+        return None
+    kind = event.get("hook_event_name")
+    if kind == "turn/start":
+        action = "B"
+    elif kind in ("step/start", "step/end", "tool/call", "tool/result"):
+        action = "H"
+    elif kind == "turn/end":
+        action = "S" if event.get("reason") == "completed" else "X"
+    else:
+        return None
+    return action, (session + "\0" + str(turn)).encode("utf-8")
+
+
 def turn_signal(event, source):
     # Never fall back to session alone. A late interrupt may concern another turn.
     session = event["session_id"]
@@ -284,6 +310,11 @@ def read_event(stream, salt, timestamp, source, stop=False):
         if event.get("hookEventName") in ("PreToolUse", "PostToolUse") and not stop:
             return control_event(event, salt, timestamp, source, scope, session.bytes)
         signal = ant_signal(event, stop, session)
+    elif source == "dsh" and not stop:
+        signal = dsh_signal(event)
+        if not signal:
+            return None
+        scope = tag(salt, b"scope", event["session_id"].encode())
     elif source in ("codex", "claude") and not stop:
         signal = turn_signal(event, source)
         if not signal:
@@ -469,7 +500,7 @@ def control(args):
 def main(args):
     if args and args[0] in (*VERBS, "result"):
         return control(args)
-    if args not in (["codex"], ["claude"], ["ant"], ["ant", "--stop"]):
+    if args not in (["codex"], ["claude"], ["ant"], ["ant", "--stop"], ["dsh"]):
         return 0
     source = args[0]
     stop = len(args) == 2

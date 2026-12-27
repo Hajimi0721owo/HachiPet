@@ -4,7 +4,7 @@ using System.Web.Script.Serialization;
 
 namespace HachiPet
 {
-    internal enum Source { Codex, Claude, Ant }
+    internal enum Source { Codex, Claude, Ant, Dsh }
 
     internal enum Consent { Once, Remember, All }
 
@@ -64,7 +64,7 @@ namespace HachiPet
     // The UI thread owns the selection. There are no background scans or callbacks.
     internal sealed class AgentWatch : IDisposable
     {
-        internal static readonly Source[] Sources = { Source.Codex, Source.Claude, Source.Ant };
+        internal static readonly Source[] Sources = { Source.Codex, Source.Claude, Source.Ant, Source.Dsh };
         private readonly Dictionary<Source, HookInput> inputs = new Dictionary<Source, HookInput>();
         private readonly JavaScriptSerializer json = new JavaScriptSerializer();
         private readonly Func<Source, bool, HookInput> open;
@@ -95,6 +95,7 @@ namespace HachiPet
                 case Source.Codex: return "Codex";
                 case Source.Claude: return "Claude Code";
                 case Source.Ant: return "Antigravity";
+                case Source.Dsh: return "DeepSeek Harness";
                 default: throw new ArgumentOutOfRangeException("source");
             }
         }
