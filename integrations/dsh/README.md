@@ -42,6 +42,15 @@ Only the explicit pairing command is affected: ordinary session tracking comes
 from the host plugin's `session/event` feed, and an already-bound session stays
 bound if the permission is narrowed later.
 
+## Waiting behavior
+
+HachiPet treats a source as working only while hook events keep arriving.
+After 12 seconds without progress it hides the working state; the cat sits
+about six seconds later and resumes when a later event arrives. The DSH
+bridge deliberately adds no private heartbeat, matching the Codex and Claude
+Code sources. A long silent shell tool (for example, `sleep 180`) therefore
+pauses the cat until the next session event.
+
 ## What crosses the boundary
 
 - Normal turn traffic: only the session id, turn number, event name and

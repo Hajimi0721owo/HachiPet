@@ -61,7 +61,7 @@ Codex 和 Antigravity 可能看见彼此的项目技能，只用本客户端对�
 
 ### DeepSeek Harness（DSH）
 
-DSH 是宿主插件接口，不需要项目钩子、项目技能或 `setup.py`。先在 DSH 的插件管理器安装本仓库的 `integrations/dsh` 本地 bundle，它会插入 `hachipet-dsh` host 插件并注册同名运行时技能，配对命令由技能给出。已在 Windows + DSH 0.3.0-rc.4 上验证开关来源、配对和工作状态；macOS 上的 `Source.dsh` 还只有静态对应，未经真机验证；Linux 的 DSH 接入尚未在真机客户端上验收。
+DSH 是宿主插件接口，不需要项目钩子、项目技能或 `setup.py`。先在 DSH 的插件管理器安装本仓库的 `integrations/dsh` 本地 bundle，它会插入 `hachipet-dsh` host 插件并注册同名运行时技能，配对命令由技能给出。已在 Windows + DSH 0.3.0-rc.4 上验证开关来源、配对和工作状态；macOS 上的 `Source.dsh` 还只有静态对应，未经真机验证；Linux 上已用 DSH 0.2.2-rc.1 真实验收开关来源、配对和工作状态。
 
 Windows 上，`bind` / `status` / `unbind` 这些配对命令需要该 DSH 会话使用「完全权限」。在「工作区内修改」或只读沙箱下，hook 打不开 HachiPet 的命名共享内存，命令只输出 `unconfirmed`（连 `HACHI3-…` 回执都没有），不是会话已被其他会话占用。已绑定的会话之后把权限收窄不影响 host 插件送来的普通工作事件。
 
