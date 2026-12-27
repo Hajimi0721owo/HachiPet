@@ -151,6 +151,34 @@ def dsh_signal(event):
     return action, (session + "\0" + str(turn)).encode("utf-8")
 
 
+def dsh_control_event(event, salt, timestamp, source, scope, turn):
+    """Pairing receipts for DSH shell tool calls.
+
+    The DSH bridge includes the shell command and its result only for calls
+    that mention hachipet_hook.py. A P frame records the call before it runs;
+    the command's own I frame carries the request; a later C frame with the
+    fresh ticket and this same call confirms it.
+    """
+    kind = event.get("hook_event_name")
+    call_id = event.get("call_id")
+    if kind not in ("tool/call", "tool/result") or not valid_id(call_id):
+        return None
+    if event.get("tool_name") not in ("pwsh", "bash", "sh"):
+        return None
+    verb = command_verb(event.get("command"), source, event.get("cwd"))
+    if not verb:
+        return None
+    call = tag(salt, b"call", turn + b"\0" + call_id.encode())
+    if kind == "tool/call":
+        return pack("P", call, timestamp, scope, tag(salt, b"turn", turn), verb)
+    if event.get("is_error") is True or not isinstance(event.get("result_text"), str):
+        return None
+    ticket = receipt(event.get("result_text"))
+    if not ticket:
+        return None
+    return pack("C", call, timestamp, scope, tag(salt, b"receipt", ticket.encode()), verb=verb)
+
+
 def turn_signal(event, source):
     # Never fall back to session alone. A late interrupt may concern another turn.
     session = event["session_id"]
@@ -188,7 +216,7 @@ def turn_signal(event, source):
 
 # Control uses an explicit command, never a phrase found in a prompt. A ticket is
 # generated only in the actual command, after the client's execution approval.
-SOURCES = ("codex", "claude", "ant")
+SOURCES = ("codex", "claude", "ant", "dsh")
 VERBS = {"bind": "b", "unbind": "u", "all": "a", "status": "q"}
 ZERO = "0" * 32
 FRAME = 145
@@ -315,6 +343,10 @@ def read_event(stream, salt, timestamp, source, stop=False):
         if not signal:
             return None
         scope = tag(salt, b"scope", event["session_id"].encode())
+        if signal[0] == "H":
+            control = dsh_control_event(event, salt, timestamp, source, scope, signal[1])
+            if control:
+                return control
     elif source in ("codex", "claude") and not stop:
         signal = turn_signal(event, source)
         if not signal:

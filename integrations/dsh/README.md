@@ -10,21 +10,38 @@ It was built and tested on Windows against DSH 0.3.0-rc.4 and HachiPet v0.4.0
 
 1. Build and start HachiPet from this branch (see `BUILD.md`).
 2. In DSH's plugin manager, install this directory (`integrations/dsh`) as a
-   local bundle. It inserts one host plugin, `hachipet-dsh`.
-3. Right-click HachiPet → **陪我等 AI → DeepSeek Harness → 仅本次全部会话**.
-   Receiving is off by default; this is the only consent offered for DSH and
-   it lasts until HachiPet exits.
+   local bundle. It inserts one host plugin, `hachipet-dsh`, and registers the
+   `hachipet-dsh` runtime skill for pairing commands.
+3. Right-click HachiPet → **陪我等 AI → DeepSeek Harness** and pick a consent:
+   - **记住，只等我叫她**: HachiPet remembers that DSH may be called. Later,
+     in a main DSH session, say **哈基米，陪我干活** (or **只陪这个会话**);
+     the `hachipet-dsh` skill runs the two pairing commands. After pairing,
+     HachiPet follows that session and the other sessions stay quiet.
+   - **仅本次等我叫她** / **仅本次全部会话**: one-run choices, same meanings as
+     for the other sources.
+   Receiving is off by default in all cases.
 
-The bridge passes only the session id, turn number, event name and terminal
-reason to `tools/hachipet_hook.py dsh`. It never passes prompts, messages,
-tool arguments or paths. Subagent sessions are ignored.
+The skill is registered by the host plugin, so no project skill files or
+global `AGENTS.md` edits are needed.
 
-## Current limits (prototype)
+## What crosses the boundary
 
-- Only **仅本次全部会话** is wired; the per-session pairing choices are hidden
-  for DSH (`记住，只等我叫她`, `仅本次等我叫她`) because DSH has no counterpart yet.
-- Only Windows was run. The macOS `Source.dsh` case is a static counterpart.
+- Normal turn traffic: only the session id, turn number, event name and
+  terminal reason. Prompts, messages, tool arguments and paths are not sent.
+- Pairing: for a shell tool call whose command mentions `hachipet_hook.py`,
+  the plugin additionally passes its call id, tool name, command, cwd and the
+  ticket-bearing result to the local `tools/hachipet_hook.py dsh` process.
+  Nothing is sent to the page or to a log; subagent sessions are ignored.
+
+## Current limits
+
+- Only Windows was run in the real DSH client. The macOS `Source.dsh` case is a
+  static counterpart.
 - `hookScript` and `python` can be overridden in the bundle config; empty
   values use the repo's `tools/hachipet_hook.py` and `python`/`python3`.
+- DSH's `session/event` marks subagent sessions; they are skipped. If a plugin
+  reload happens mid-turn, that turn has no `turn/start` until the next turn.
 
 Run the bridge unit test with `node --test integrations/dsh/test.mjs`.
+Run the HachiPet receiver suite with `python tools/test_hooks.py cs build/hook-test.exe`
+after building `build/hook-test.exe` as described in `BUILD.md`.
