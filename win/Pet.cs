@@ -33,6 +33,83 @@ namespace HachiPet
         public bool asleep { get; set; }
     }
 
+    // The pet's display and mouse layers intentionally never activate. Give
+    // WinForms a focus owner only while the pet's context menu is open.
+    internal sealed class PetMenu : ContextMenuStrip
+    {
+        [DllImport("user32.dll")] private static extern IntPtr GetActiveWindow();
+        [DllImport("user32.dll")] private static extern IntPtr SetActiveWindow(IntPtr window);
+
+        private Form inputOwner;
+        private IntPtr previousActive;
+
+        internal void ShowFromPet(Point screenPoint)
+        {
+            if (IsDisposed || Visible) return;
+            if (inputOwner == null || inputOwner.IsDisposed)
+            {
+                inputOwner = new Form
+                {
+                    FormBorderStyle = FormBorderStyle.None,
+                    ShowInTaskbar = false,
+                    StartPosition = FormStartPosition.Manual,
+                    Size = new Size(1, 1),
+                    Opacity = 0
+                };
+                inputOwner.Deactivate += delegate
+                {
+                    // A submenu command can also close its parent with
+                    // AppFocusChange. Only actual deactivation means we
+                    // should forget the previous window.
+                    previousActive = IntPtr.Zero;
+                    if (Visible) Close(ToolStripDropDownCloseReason.AppFocusChange);
+                };
+            }
+
+            inputOwner.Location = screenPoint;
+            previousActive = GetActiveWindow();
+            inputOwner.Show();
+            try
+            {
+                // Hiding can clear keyboard focus without changing this thread's
+                // active form. Re-focus only our already active owner on reopen.
+                if (GetActiveWindow() == inputOwner.Handle && !inputOwner.ContainsFocus)
+                    inputOwner.Focus();
+                if (inputOwner.ContainsFocus)
+                    Show(inputOwner, inputOwner.PointToClient(screenPoint));
+            }
+            finally
+            {
+                if (!Visible) HideInputOwner();
+            }
+        }
+
+        private void HideInputOwner()
+        {
+            if (inputOwner == null || !inputOwner.Visible) return;
+            IntPtr owner = inputOwner.Handle;
+            IntPtr previous = previousActive;
+            previousActive = IntPtr.Zero;
+            inputOwner.Hide();
+            // Restore only our input queue, and only if Windows left this
+            // hidden owner active. Never override a newly selected window.
+            if (previous != IntPtr.Zero && previous != owner && GetActiveWindow() == owner)
+                SetActiveWindow(previous);
+        }
+
+        protected override void OnClosed(ToolStripDropDownClosedEventArgs e)
+        {
+            HideInputOwner();
+            base.OnClosed(e);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing && inputOwner != null) inputOwner.Dispose();
+        }
+    }
+
     internal sealed partial class Pet : FloatingWindow
     {
         private const string Origin = "https://hachipet.example/";
@@ -69,7 +146,7 @@ namespace HachiPet
             web.ExecuteScriptAsync("PET.user(" + (elapsed / 1000.0).ToString(CultureInfo.InvariantCulture) + ",false)");
         }
         private readonly JavaScriptSerializer json = new JavaScriptSerializer();
-        private readonly ContextMenuStrip menu = new ContextMenuStrip();
+        private readonly PetMenu menu = new PetMenu();
         private readonly NotifyIcon tray = new NotifyIcon();
         private Action syncMenu;
         private BridgeMessage state = new BridgeMessage { follow = true };
@@ -486,7 +563,7 @@ namespace HachiPet
                     RefreshPointer();
                     break;
                 case "menu":
-                    if (ready && shots == null) BeginInvoke((Action)(() => menu.Show(Cursor.Position)));
+                    if (ready && shots == null) BeginInvoke((Action)ShowPetMenu);
                     break;
                 case "ready":
                     if (ready) break;
@@ -495,6 +572,12 @@ namespace HachiPet
                     BeginInvoke((Action)BeginSession);
                     break;
             }
+        }
+
+        private void ShowPetMenu()
+        {
+            if (!closing && Visible && mouse != null && mouse.Visible)
+                menu.ShowFromPet(Cursor.Position);
         }
 
         private void BeginSession()
