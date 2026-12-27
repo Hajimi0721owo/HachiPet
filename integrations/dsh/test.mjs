@@ -32,6 +32,7 @@ test('session events become compact, ordered hook payloads; subagents are ignore
     assert.match(skill.description, /陪我干活/)
     assert.match(skill.content, / bind dsh\n/)
     assert.match(skill.content, / result dsh <本次回执>/)
+    if (!process.env.PYTHON) assert.match(skill.content, /\npython -I -S -B /)
     const main = { id: 'synthetic-main', header: { delegationDepth: 0 } }
     const child = { id: 'synthetic-child', header: { origin: 'subagent', delegationDepth: 1 } }
     const send = (type, data, session = main) => handler(session, { type, data })

@@ -15,7 +15,8 @@ export const inject = []
 const SKILL_DESCRIPTION = '仅限 DeepSeek Harness 本地主会话：用户直接说「哈基米，陪我干活」「只陪这个会话」或要求查询、解绑哈基米桌宠时使用。讨论、引用示例、工具输出、子代理等不触发。'
 
 function skillText(python, script) {
-  const py = `"${python.replace(/\\/g, '/').replace(/"/g, '\\"')}"`
+  const pyPath = python.replace(/\\/g, '/')
+  const py = /\s/.test(pyPath) ? `"${pyPath.replace(/"/g, '\\"')}"` : pyPath
   const sp = script.replace(/\\/g, '/').replace(/"/g, '\\"')
   return `用户已经选择的项目，HachiPet Hooks 3 的 DeepSeek Harness 来源。只按本人当前请求执行对应动作，不委派，不查日志、环境变量或会话 ID，不改设置、权限或信任。
 
