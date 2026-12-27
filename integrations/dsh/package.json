@@ -13,8 +13,12 @@
   "files": [
     "index.js",
     "cordis.patch.yml",
-    "README.md"
+    "README.md",
+    "test.mjs"
   ],
+  "scripts": {
+    "test": "node --test test.mjs"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
