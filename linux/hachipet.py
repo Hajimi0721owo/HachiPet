@@ -2,8 +2,8 @@
 # -*- coding: utf-8 -*-
 """哈基米桌宠 · Linux 外壳。
 
-沿用共享 web/ 页面和 BRIDGE.md 协议。透明全屏窗口 + WebKit2GTK，只有宠物
-矩形接收鼠标，其余区域点击穿透。系统为 GNOME Wayland 时优先用 XWayland
+沿用共享 web/ 页面和 BRIDGE.md 协议。透明全屏窗口 + GTK4/WebKitGTK 6.0，
+只有宠物矩形接收鼠标，其余区域点击穿透。系统为 GNOME Wayland 时用 XWayland
 （能定位/置顶/塑形）；Hook 接入走 ~/.cache/hachipet 下的私有 FIFO。
 """
 from __future__ import annotations
@@ -12,6 +12,7 @@ import ctypes
 import json
 import os
 import socket
+import subprocess
 import sys
 import time
 import warnings
@@ -33,10 +34,11 @@ if os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland":
 
 sys.path.insert(0, str(HERE))
 import gi  # noqa: E402
-gi.require_version("Gtk", "3.0")
-gi.require_version("Gdk", "3.0")
-gi.require_version("WebKit2", "4.1")
-from gi.repository import Gdk, Gio, GLib, Gtk, WebKit2  # noqa: E402
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+gi.require_version("GdkX11", "4.0")
+gi.require_version("WebKit", "6.0")
+from gi.repository import Gdk, GdkX11, Gio, GLib, Gtk, WebKit  # noqa: E402
 
 from agents import (  # noqa: E402
     AgentWatch, Consent, RequestMemory, SOURCES, title as source_title,
@@ -69,83 +71,173 @@ class _XRect(ctypes.Structure):
                 ("w", ctypes.c_ushort), ("h", ctypes.c_ushort)]
 
 
-_DRAW_CB = None
+class _XWMHints(ctypes.Structure):
+    _fields_ = [("flags", ctypes.c_long), ("input", ctypes.c_int),
+                ("initial_state", ctypes.c_int), ("icon_pixmap", ctypes.c_ulong),
+                ("icon_window", ctypes.c_ulong), ("icon_x", ctypes.c_int),
+                ("icon_y", ctypes.c_int), ("icon_mask", ctypes.c_ulong),
+                ("window_group", ctypes.c_ulong)]
 
 
-def _gptr(obj):
-    cap = obj.__gpointer__
-    pyapi = ctypes.pythonapi
-    pyapi.PyCapsule_GetName.argtypes = [ctypes.py_object]
-    pyapi.PyCapsule_GetName.restype = ctypes.c_char_p
-    pyapi.PyCapsule_GetPointer.argtypes = [ctypes.py_object, ctypes.c_char_p]
-    pyapi.PyCapsule_GetPointer.restype = ctypes.c_void_p
-    name = pyapi.PyCapsule_GetName(cap)
-    return pyapi.PyCapsule_GetPointer(cap, name)
+class _X11:
+    """XWayland 上 GTK4 不提供的窗口操作：工作区、定位、置顶、输入形状。"""
 
+    def __init__(self):
+        self.x11 = ctypes.CDLL("libX11.so.6")
+        self.xext = ctypes.CDLL("libXext.so.6")
+        self.x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        self.x11.XOpenDisplay.restype = ctypes.c_void_p
+        self.dpy = self.x11.XOpenDisplay(None)
+        if not self.dpy:
+            raise OSError("无法打开 X11 连接")
+        self.x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+        self.x11.XDefaultRootWindow.restype = ctypes.c_ulong
+        self.root = self.x11.XDefaultRootWindow(self.dpy)
+        self.x11.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+        self.x11.XInternAtom.restype = ctypes.c_ulong
+        self.x11.XGetWindowProperty.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_long,
+            ctypes.c_long, ctypes.c_int, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong),
+            ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_ulong),
+            ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.POINTER(ctypes.c_ubyte))]
+        self.x11.XGetWindowProperty.restype = ctypes.c_int
+        self.x11.XFree.argtypes = [ctypes.c_void_p]
+        self.x11.XFree.restype = ctypes.c_int
+        self.x11.XChangeProperty.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong,
+            ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_ubyte), ctypes.c_int]
+        self.x11.XChangeProperty.restype = ctypes.c_int
+        self.x11.XGetWMHints.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        self.x11.XGetWMHints.restype = ctypes.POINTER(_XWMHints)
+        self.x11.XSetWMHints.argtypes = [ctypes.c_void_p, ctypes.c_ulong,
+                                          ctypes.POINTER(_XWMHints)]
+        self.x11.XSetWMHints.restype = ctypes.c_int
+        self.x11.XMoveWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int]
+        self.x11.XMoveWindow.restype = ctypes.c_int
+        self.x11.XRaiseWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        self.x11.XRaiseWindow.restype = ctypes.c_int
+        self.x11.XFlush.argtypes = [ctypes.c_void_p]
+        self.x11.XFlush.restype = ctypes.c_int
+        self.x11.XQueryPointer.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong),
+            ctypes.POINTER(ctypes.c_ulong), ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_uint)]
+        self.x11.XQueryPointer.restype = ctypes.c_int
+        self.x11.XTranslateCoordinates.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_int,
+            ctypes.c_int, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_ulong)]
+        self.x11.XTranslateCoordinates.restype = ctypes.c_int
+        self.xext.XShapeCombineRectangles.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int,
+            ctypes.c_int, ctypes.POINTER(_XRect), ctypes.c_int, ctypes.c_int, ctypes.c_int]
+        self.xext.XShapeCombineRectangles.restype = None
 
-def _install_clear_draw(widget) -> None:
-    """Clear a GtkWidget's Cairo buffer before its children draw."""
-    global _DRAW_CB
-    try:
-        cairo = ctypes.CDLL("libcairo.so.2")
-        gobject = ctypes.CDLL("libgobject-2.0.so.0")
-        cb_type = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p,
-                                   ctypes.c_void_p)
-        if _DRAW_CB is None:
-            def clear(widget_p, cr_p, _data):
-                cairo.cairo_save.argtypes = [ctypes.c_void_p]
-                cairo.cairo_set_operator.argtypes = [ctypes.c_void_p, ctypes.c_int]
-                cairo.cairo_paint.argtypes = [ctypes.c_void_p]
-                cairo.cairo_restore.argtypes = [ctypes.c_void_p]
-                try:
-                    cairo.cairo_save(cr_p)
-                    cairo.cairo_set_operator(cr_p, 0)
-                    cairo.cairo_paint(cr_p)
-                    cairo.cairo_restore(cr_p)
-                except Exception:
-                    pass
-                return 0
-            _DRAW_CB = cb_type(clear)
-        gobject.g_signal_connect_data.argtypes = [
-            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p, ctypes.c_void_p,
-            ctypes.c_void_p, ctypes.c_int]
-        gobject.g_signal_connect_data.restype = ctypes.c_ulong
-        gobject.g_signal_connect_data(
-            _gptr(widget), b"draw", ctypes.cast(_DRAW_CB, ctypes.c_void_p),
-            None, None, 0)
-    except Exception:
-        pass
-
-
-def _xshape_set(gdk_window, rects: list[tuple[int, int, int, int]]) -> bool:
-    """X11 ShapeInput: only hit rectangles receive pointer events."""
-    try:
-        xid = gdk_window.get_xid()
-    except Exception:
-        return False
-    try:
-        x11 = ctypes.CDLL("libX11.so.6")
-        xext = ctypes.CDLL("libXext.so.6")
-        x11.XOpenDisplay.restype = ctypes.c_void_p
-        dpy = x11.XOpenDisplay(None)
-        if not dpy:
-            return False
+    def close(self) -> None:
         try:
-            arr = (_XRect * max(1, len(rects)))()
-            for i, (x, y, w, h) in enumerate(rects):
-                arr[i].x, arr[i].y = int(x), int(y)
-                arr[i].w, arr[i].h = max(0, int(w)), max(0, int(h))
-            xext.XShapeCombineRectangles.argtypes = [
-                ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int,
-                ctypes.c_int, ctypes.POINTER(_XRect), ctypes.c_int, ctypes.c_int,
-                ctypes.c_int]
-            xext.XShapeCombineRectangles(
-                dpy, xid, 2, 0, 0, arr if rects else None, len(rects), 0, 0)
+            self.x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+            self.x11.XCloseDisplay(self.dpy)
+        except Exception:
+            pass
+
+    def atom(self, name: bytes) -> int:
+        return self.x11.XInternAtom(self.dpy, name, 0)
+
+    def _get_prop(self, win: int, name: bytes):
+        atype = ctypes.c_ulong()
+        fmt = ctypes.c_int()
+        nitems = ctypes.c_ulong()
+        left = ctypes.c_ulong()
+        data = ctypes.POINTER(ctypes.c_ubyte)()
+        rc = self.x11.XGetWindowProperty(
+            self.dpy, win, self.atom(name), 0, 64, 0, 0,
+            ctypes.byref(atype), ctypes.byref(fmt), ctypes.byref(nitems),
+            ctypes.byref(left), ctypes.byref(data))
+        if rc != 0 or not data:
+            return None
+        try:
+            if fmt.value == 32:
+                vals = tuple(ctypes.cast(data, ctypes.POINTER(ctypes.c_ulong))[i]
+                             for i in range(nitems.value))
+            else:
+                vals = bytes(ctypes.cast(data, ctypes.POINTER(ctypes.c_ubyte))[:nitems.value])
         finally:
-            x11.XCloseDisplay(dpy)
-        return True
-    except Exception:
-        return False
+            self.x11.XFree(data)
+        return vals
+
+    def workarea(self) -> Optional[tuple[int, int, int, int]]:
+        vals = self._get_prop(self.root, b"_NET_WORKAREA")
+        if vals and len(vals) >= 4:
+            return tuple(vals[:4])
+        return None
+
+    def pointer(self) -> Optional[tuple[int, int, int]]:
+        rr = ctypes.c_ulong()
+        cr = ctypes.c_ulong()
+        rx = ctypes.c_int()
+        ry = ctypes.c_int()
+        wx = ctypes.c_int()
+        wy = ctypes.c_int()
+        mask = ctypes.c_uint()
+        ok = self.x11.XQueryPointer(self.dpy, self.root, ctypes.byref(rr),
+                                    ctypes.byref(cr), ctypes.byref(rx), ctypes.byref(ry),
+                                    ctypes.byref(wx), ctypes.byref(wy), ctypes.byref(mask))
+        return (rx.value, ry.value, mask.value) if ok else None
+
+    def origin(self, win: int) -> Optional[tuple[int, int]]:
+        dx = ctypes.c_int()
+        dy = ctypes.c_int()
+        child = ctypes.c_ulong()
+        ok = self.x11.XTranslateCoordinates(self.dpy, win, self.root, 0, 0,
+                                            ctypes.byref(dx), ctypes.byref(dy),
+                                            ctypes.byref(child))
+        return (dx.value, dy.value) if ok else None
+
+    def _set_atoms(self, win: int, name: bytes, names: list[bytes]) -> None:
+        arr = (ctypes.c_ulong * len(names))(*[self.atom(n) for n in names])
+        self.x11.XChangeProperty(self.dpy, win, self.atom(name), 4, 32, 0,
+                                 ctypes.cast(arr, ctypes.POINTER(ctypes.c_ubyte)),
+                                 len(names))
+        self.x11.XFlush(self.dpy)
+
+    def set_window_props(self, win: int) -> None:
+        self._set_atoms(win, b"_NET_WM_WINDOW_TYPE", [b"_NET_WM_WINDOW_TYPE_DOCK"])
+        self._set_atoms(win, b"_NET_WM_STATE", [
+            b"_NET_WM_STATE_ABOVE", b"_NET_WM_STATE_SKIP_TASKBAR",
+            b"_NET_WM_STATE_SKIP_PAGER",
+        ])
+
+    def no_focus(self, win: int) -> None:
+        hints = self.x11.XGetWMHints(self.dpy, win)
+        allocated = bool(hints)
+        try:
+            if not hints:
+                hints = ctypes.pointer(_XWMHints())
+            hints.contents.flags |= 1  # InputHint
+            hints.contents.input = 0
+            self.x11.XSetWMHints(self.dpy, win, hints)
+            self.x11.XFlush(self.dpy)
+        finally:
+            if allocated:
+                self.x11.XFree(hints)
+
+    def move(self, win: int, x: int, y: int) -> None:
+        self.x11.XMoveWindow(self.dpy, win, int(x), int(y))
+        self.x11.XFlush(self.dpy)
+
+    def raise_window(self, win: int) -> None:
+        self.x11.XRaiseWindow(self.dpy, win)
+        self.x11.XFlush(self.dpy)
+
+    def shape_input(self, win: int, rects: list[tuple[int, int, int, int]]) -> None:
+        arr = (_XRect * max(1, len(rects)))()
+        for i, (x, y, w, h) in enumerate(rects):
+            arr[i].x, arr[i].y = int(x), int(y)
+            arr[i].w, arr[i].h = max(0, int(w)), max(0, int(h))
+        self.xext.XShapeCombineRectangles(
+            self.dpy, win, 2, 0, 0, arr if rects else None, len(rects), 0, 0)
+        self.x11.XFlush(self.dpy)
 
 
 def _socket_path() -> str:
@@ -155,13 +247,14 @@ def _socket_path() -> str:
 
 
 class App:
-    def __init__(self, test_mode: Optional[bool] = None):
+    def __init__(self, application, test_mode: Optional[bool] = None):
         self.testing = (os.environ.get("HACHIPET_TEST_MODE") == "1"
                         if test_mode is None else test_mode)
+        self.app = application
         self.window: Optional[Gtk.Window] = None
-        self.view: Optional[WebKit2.WebView] = None
-        self.manager: Optional[WebKit2.UserContentManager] = None
-        self.status: Optional[Gtk.StatusIcon] = None
+        self.view: Optional[WebKit.WebView] = None
+        self.manager: Optional[WebKit.UserContentManager] = None
+        self.tray = None
         self.ready = False
         self.rects: list[tuple[int, int, int, int]] = []
         self.want_pointer = False
@@ -181,68 +274,98 @@ class App:
         self.last_idle_told = (0.0, 0.0)
         self.memory = None if self.testing else RequestMemory()
         self.watch = AgentWatch(self.memory)
-        self.web_ctx = WebKit2.WebContext.get_default()
+        self.x = _X11()
+        self.xid: Optional[int] = None
+        self.wa: Optional[tuple[int, int, int, int]] = None
+        self.scale = 1.0
+        self.actions = Gio.SimpleActionGroup()
+        self.menu_popover = None
+        self.web_ctx = WebKit.WebContext.get_default()
         self.web_ctx.register_uri_scheme("pet", self._scheme)
         self.debug = os.environ.get("HACHIPET_DEBUG") == "1"
         self.gtk_window_ready = False
+        self._install_actions()
         self._build_window()
         self._build_web()
-        self._build_tray()
         self._start_socket()
+        self._build_tray()
         self._agent_timer_start()
 
     # ------------------------------------------------------------------ window
-    def _workarea(self) -> tuple[int, int, int, int]:
-        display = Gdk.Display.get_default()
-        monitor = display.get_primary_monitor() or display.get_monitor(0)
-        area = monitor.get_workarea()
-        return area.x, area.y, area.width, area.height
+    def _monitor_scale(self) -> float:
+        try:
+            monitors = Gdk.Display.get_default().get_monitors()
+            if monitors.get_n_items():
+                return float(monitors.get_item(0).get_scale())
+        except Exception:
+            pass
+        return 1.0
 
     def _build_window(self) -> None:
-        self.window = Gtk.Window()
+        self.scale = self._monitor_scale()
+        wa = self.x.workarea()
+        if wa is None:
+            try:
+                display = Gdk.Display.get_default()
+                monitor = display.get_monitors().get_item(0)
+                g = monitor.get_geometry()
+                wa = (int(g.x * self.scale), int(g.y * self.scale),
+                      int(g.width * self.scale), int(g.height * self.scale))
+            except Exception:
+                wa = (0, 0, 1920, 1200)
+        self.wa = wa
+        self.window = Gtk.Window(application=self.app)
         w = self.window
         w.set_title(APP_NAME)
         w.set_decorated(False)
         w.set_resizable(False)
-        w.set_accept_focus(False)
-        w.set_focus_on_map(False)
-        w.set_skip_taskbar_hint(True)
-        w.set_skip_pager_hint(True)
-        w.set_keep_above(True)
-        w.set_app_paintable(True)
-        w.set_type_hint(Gdk.WindowTypeHint.DOCK)
-        screen = Gdk.Screen.get_default()
-        visual = screen.get_rgba_visual() if screen else None
-        if visual:
-            w.set_visual(visual)
-        w.override_background_color(Gtk.StateFlags.NORMAL, Gdk.RGBA(0, 0, 0, 0))
-        w.connect("delete-event", self._on_delete)
-        w.connect("destroy", self._on_destroy)
-        x, y, ww, hh = self._workarea()
-        w.set_default_size(ww, hh)
-        w.move(x, y)
+        w.set_focusable(False)
+        try:
+            w.set_can_focus(False)
+            w.set_focus_on_click(False)
+        except Exception:
+            pass
+        w.add_css_class("hachipet")
+        css = Gtk.CssProvider()
+        css.load_from_data(b"window.hachipet { background-color: transparent; box-shadow: none; }")
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        w.set_default_size(max(1, int(round(wa[2] / self.scale))),
+                           max(1, int(round(wa[3] / self.scale))))
+        w.insert_action_group("win", self.actions)
+        try:
+            w.connect("close-request", self._on_close_request)
+        except Exception:
+            pass
 
-    def _on_delete(self, *_args) -> bool:
+    def _on_close_request(self, *_args) -> bool:
         self.quit()
         return True
 
-    def _on_destroy(self, *_args) -> None:
-        self.quit()
+    def _post_show_hints(self) -> bool:
+        if self.xid:
+            self.x.set_window_props(self.xid)
+            self.x.no_focus(self.xid)
+            try:
+                surface = self.window.get_surface() if self.window else None
+                if surface is not None:
+                    GdkX11.X11Surface.set_user_time(surface, 0)
+            except Exception:
+                pass
+        return False
 
     def _build_web(self) -> None:
-        self.window.show_all()
-        self.gtk_window_ready = True
-        self.manager = WebKit2.UserContentManager()
+        self.manager = WebKit.UserContentManager()
         self.manager.register_script_message_handler("pet")
         self.manager.connect("script-message-received::pet", self._on_message)
         try:
-            script = WebKit2.UserScript.new(
-                FAIL_SCRIPT, WebKit2.UserContentInjectedFrames.TOP_FRAME,
-                WebKit2.UserScriptInjectionTime.START)
+            script = WebKit.UserScript.new(
+                FAIL_SCRIPT, WebKit.UserContentInjectedFrames.TOP_FRAME,
+                WebKit.UserScriptInjectionTime.START)
             self.manager.add_script(script)
         except Exception:
             pass
-        self.view = WebKit2.WebView.new_with_user_content_manager(self.manager)
+        self.view = WebKit.WebView(user_content_manager=self.manager)
         try:
             self.view.set_background_color(Gdk.RGBA(0, 0, 0, 0))
         except Exception:
@@ -254,6 +377,7 @@ class App:
             pass
         for key, value in (
             ("enable-javascript", True), ("enable-webaudio", True),
+            ("enable-webgl", True),
             ("media-playback-requires-user-gesture", False),
             ("javascript-can-open-windows-automatically", False),
             ("enable-developer-extras", False), ("enable-media-stream", False),
@@ -272,16 +396,35 @@ class App:
             pass
         try:
             self.view.connect("load-changed", lambda _v, ev: self.debug and print("load", ev, file=sys.stderr, flush=True))
-            self.view.connect("load-failed", self._load_failed)
         except Exception:
             pass
         try:
             self.view.connect("load-failed", self._load_failed)
         except Exception:
             pass
-        self.window.add(self.view)
-        self.window.show_all()
-        _install_clear_draw(self.view)
+        if self.window is None:
+            return
+        self.window.set_child(self.view)
+        self.window.realize()
+        surface = self.window.get_surface()
+        if surface is not None:
+            self.xid = GdkX11.X11Surface.get_xid(surface)
+            self.scale = float(self.window.get_scale_factor() or self.scale)
+            try:
+                GdkX11.X11Surface.set_user_time(surface, 0)
+                GdkX11.X11Surface.set_skip_taskbar_hint(surface, True)
+                GdkX11.X11Surface.set_skip_pager_hint(surface, True)
+            except Exception:
+                pass
+            self.x.set_window_props(self.xid)
+            self.x.no_focus(self.xid)
+            if self.wa is not None:
+                self.x.move(self.xid, self.wa[0], self.wa[1])
+            self._apply_shape()
+        self.window.present()
+        if self.xid:
+            GLib.idle_add(self._post_show_hints)
+        self.gtk_window_ready = True
         self.load_page()
 
     def _decide_policy(self, _view, decision, decision_type) -> bool:
@@ -303,16 +446,23 @@ class App:
 
     # -------------------------------------------------------------------- tray
     def _build_tray(self) -> None:
+        if self.testing and os.environ.get("HACHIPET_TEST_TRAY") != "1":
+            return
+        if os.environ.get("HACHIPET_NO_TRAY") == "1":
+            return
         try:
             icon = WEB / "art" / "anime" / "sit.png"
-            self.status = Gtk.StatusIcon.new_from_file(str(icon))
-            self.status.set_tooltip_text(APP_NAME)
-            self.status.connect("activate", self._on_status_activate)
-            self.status.connect("popup-menu", lambda *_a: self.show_menu())
+            helper = HERE / "tray.py"
+            if not helper.is_file():
+                return
+            self.tray = subprocess.Popen(
+                [sys.executable, str(helper), str(icon), _socket_path(), str(os.getpid())],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL)
         except Exception:
-            self.status = None
+            self.tray = None
 
-    def _on_status_activate(self, *_args) -> None:
+    def _on_tray_activate(self) -> None:
         if self.window is None:
             return
         if not self.window.get_visible():
@@ -320,11 +470,20 @@ class App:
         else:
             self.show_menu()
 
+    def _on_tray_menu(self) -> None:
+        if self.window is None:
+            return
+        if not self.window.get_visible():
+            self.show_window()
+        GLib.idle_add(self.show_menu)
+
     def show_window(self) -> None:
         if self.window is None:
             return
-        self.window.show_all()
-        self.window.set_keep_above(True)
+        self.window.present()
+        if self.xid:
+            self.x.set_window_props(self.xid)
+            self.x.raise_window(self.xid)
         self._apply_shape()
 
     # -------------------------------------------------------------------- web
@@ -395,7 +554,9 @@ class App:
 
     def _on_message(self, _manager, result) -> None:
         try:
-            raw = result.get_js_value().to_json(0)
+            if hasattr(result, "get_js_value"):
+                result = result.get_js_value()
+            raw = result.to_json(0)
             data = json.loads(raw) if isinstance(raw, str) else raw
             if not isinstance(data, dict):
                 return
@@ -430,12 +591,13 @@ class App:
                     self.retry_tries = 0
                     self.gave_up = False
                     self._on_ready()
-        except Exception:
-            pass
+        except Exception as exc:
+            if self.debug:
+                print("msg error", type(exc).__name__, exc, file=sys.stderr, flush=True)
 
     def _on_ready(self) -> None:
-        if self.window and not self.window.get_visible() and not self.is_hidden():
-            self.window.show_all()
+        if self.window and not self.window.get_visible():
+            self.show_window()
         self._apply_shape()
         self._agent_timer_start()
         self._idle_timer_start()
@@ -459,26 +621,15 @@ class App:
         pass
 
     def _apply_shape(self) -> None:
-        if not self.window:
+        if not self.window or not self.xid:
             return
         try:
-            gdk_win = self.window.get_window()
-            if gdk_win is None:
-                return
             # Hit rectangles arrive in page CSS pixels. XWayland scales the
             # X11 window (2x here) while the page viewport stays logical.
             scale = max(1, int(self.window.get_scale_factor()))
             rects = [(x * scale, y * scale, w * scale, h * scale)
                      for x, y, w, h in self.rects]
-            # Shape only the toplevel before the page has drawn.  Giving the
-            # WebView's own GdkWindow an empty input shape makes WebKitGTK
-            # 2.52 render black (and sometimes crash WebKitWebProcess); only
-            # shape it once a real (non-empty) hit rectangle is known.
-            _xshape_set(gdk_win, rects)
-            if rects and self.view is not None:
-                vw = self.view.get_window()
-                if vw is not None:
-                    _xshape_set(vw, rects)
+            self.x.shape_input(self.xid, rects)
             if self.debug:
                 print("shape", len(self.rects), "rects", file=sys.stderr, flush=True)
         except Exception as exc:
@@ -491,24 +642,19 @@ class App:
         try:
             self.view.evaluate_javascript(code, -1, None, None, None, None, None)
         except Exception:
-            try:
-                self.view.run_javascript(code, None, None, None)
-            except Exception:
-                pass
+            pass
 
     # ------------------------------------------------------------------ pointer
     def _pointer_pos(self) -> Optional[tuple[int, int]]:
-        # GDK/XQueryPointer gives root coordinates under X11/XWayland.
         try:
-            seat = Gdk.Display.get_default().get_default_seat()
-            dev = seat.get_pointer()
-            _screen, x, y = dev.get_position()
-            if self.window:
-                wx, wy = self.window.get_position()
-                return int(x - wx), int(y - wy)
+            p = self.x.pointer()
+            o = self.x.origin(self.xid) if self.xid else None
+            if p is None or o is None:
+                return None
+            return (int((p[0] - o[0]) / self.scale),
+                    int((p[1] - o[1]) / self.scale))
         except Exception:
-            pass
-        return None
+            return None
 
     def _poll(self) -> bool:
         if self.closing:
@@ -551,8 +697,8 @@ class App:
 
     def _is_pointer_down(self) -> bool:
         try:
-            seat = Gdk.Display.get_default().get_default_seat()
-            return bool(seat.get_pointer().get_state().contains(Gdk.ModifierType.BUTTON1_MASK))
+            p = self.x.pointer()
+            return bool(p and (p[2] & (1 << 8)))  # Button1Mask
         except Exception:
             return False
 
@@ -623,35 +769,78 @@ class App:
             self._check_idle(time.monotonic())
 
     # -------------------------------------------------------------------- menu
+    def _install_actions(self) -> None:
+        for name in ("copy", "stop_all", "retry", "hide", "quit"):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect("activate", self._on_action_activated)
+            self.actions.add_action(action)
+        for name in ("cmd", "wait"):
+            action = Gio.SimpleAction.new(name, GLib.VariantType.new("s"))
+            action.connect("activate", self._on_action_activated)
+            self.actions.add_action(action)
+
+    def _on_action_activated(self, action, parameter) -> None:
+        name = action.get_name()
+        if name == "cmd":
+            self.js(parameter.get_string())
+        elif name == "wait":
+            self._on_wait_toggle(None, parameter.get_string())
+        elif name == "copy":
+            self._copy_instructions()
+        elif name == "stop_all":
+            self._on_stop_all()
+        elif name == "retry":
+            self.retry()
+        elif name == "hide":
+            self.toggle_visibility()
+        elif name == "quit":
+            self.quit()
+
+    def _run_dialog(self, title: str, text: str,
+                    buttons: list[tuple[str, Any]]) -> Any:
+        result: dict[str, Any] = {"value": None}
+        loop = GLib.MainLoop()
+        win = Gtk.Window(transient_for=self.window, modal=True, title=title)
+        win.set_default_size(500, -1)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        for side in ("top", "bottom", "start", "end"):
+            getattr(box, f"set_margin_{side}")(18)
+        label = Gtk.Label(label=text)
+        label.set_wrap(True)
+        label.set_max_width_chars(50)
+        label.set_xalign(0)
+        box.append(label)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        row.set_halign(Gtk.Align.END)
+        for label_text, value in buttons:
+            button = Gtk.Button(label=label_text)
+            button.connect("clicked", lambda _b, v=value: (
+                result.__setitem__("value", v), loop.quit()))
+            row.append(button)
+        box.append(row)
+        win.set_child(box)
+        win.connect("close-request", lambda *_a: (result.__setitem__("value", None),
+                                                   loop.quit(), True)[2])
+        win.present()
+        loop.run()
+        try:
+            win.destroy()
+        except Exception:
+            pass
+        return result["value"]
+
     def _warn(self, text: str) -> None:
-        dialog = Gtk.MessageDialog(transient_for=self.window, modal=True,
-                                   message_type=Gtk.MessageType.INFO,
-                                   buttons=Gtk.ButtonsType.OK, text=text)
-        dialog.set_title(APP_NAME)
-        dialog.run()
-        dialog.destroy()
+        self._run_dialog(APP_NAME, text, [("好", True)])
 
     def _confirm(self, source: str) -> Optional[str]:
-        dialog = Gtk.Dialog(title=f"怎么陪你等 {source_title(source)}？",
-                            transient_for=self.window, modal=True)
-        dialog.add_button("取消", Gtk.ResponseType.CANCEL)
-        dialog.add_button("记住，只等我叫她", 1)
-        dialog.add_button("仅本次等我叫她", 2)
-        dialog.add_button("仅本次全部会话", 3)
-        content = dialog.get_content_area()
-        label = Gtk.Label(label=(
+        return self._run_dialog(
+            f"怎么陪你等 {source_title(source)}？",
             "选「记住」后，每次打开只等你说「哈基米，陪我干活」。不记上次会话，"
             "再点菜单可关闭并忘记。首次需按复制指引接入。\n\n"
             "本地钩子会在内存处理可能含对话的输入，核对工具调用和回执，只传匿名状态与代号。"
-            "桌宠会参考键鼠空闲，不读聊天日志。"))
-        label.set_line_wrap(True)
-        label.set_max_width_chars(48)
-        label.set_xalign(0)
-        content.pack_start(label, True, True, 14)
-        dialog.show_all()
-        response = dialog.run()
-        dialog.destroy()
-        return {1: Consent.REMEMBER, 2: Consent.ONCE, 3: Consent.ALL}.get(response)
+            "桌宠会参考键鼠空闲，不读聊天日志。",
+            [("取消", None), ("记住，只等我叫她", Consent.REMEMBER),
+             ("仅本次等我叫她", Consent.ONCE), ("仅本次全部会话", Consent.ALL)])
 
     def _copy_instructions(self) -> None:
         guide = ROOT / "WAIT_AI.txt"
@@ -659,58 +848,27 @@ class App:
             text = guide.read_text(encoding="utf-8")
             if not text:
                 raise OSError("empty")
-            clip = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
-            clip.set_text(text, -1)
+            Gdk.Display.get_default().get_clipboard().set(text)
         except Exception:
             self._warn("复制失败。请打开本版 GUIDE.md，手动复制接入指引。")
 
-    def _add_action_items(self, menu: Gtk.Menu) -> None:
-        acts = self.state.get("acts") or []
-        for label, ident in ACT_ITEMS:
-            enabled = self.ready and (bool(acts) if ident == "" else ident in acts)
-            item = Gtk.MenuItem(label=label)
-            item.set_sensitive(enabled)
-            item.connect("activate", self._on_action, ident)
-            menu.append(item)
-
-    def _on_action(self, _item, ident: str) -> None:
-        self.js("PET.act()" if not ident else f"PET.act({_json(ident)})")
-
-    def _menu_cmd(self, label: str, code: Optional[str], enabled: bool = True,
-                  check: Optional[bool] = None) -> Gtk.MenuItem:
-        if check is not None:
-            item = Gtk.CheckMenuItem(label=label)
-            item.set_active(bool(check))
-        else:
-            item = Gtk.MenuItem(label=label)
-        item.set_sensitive(enabled and (self.ready if code is not None else True))
-        if code is not None:
-            item.connect("activate", lambda *_a, c=code: self.js(c))
+    def _menu_item(self, label: str, action: str,
+                   target: Optional[str] = None, enabled: bool = True) -> Gio.MenuItem:
+        item = Gio.MenuItem.new(label, "win." + action)
+        if target is not None:
+            item.set_action_and_target_value("win." + action, GLib.Variant("s", target))
+        if not enabled:
+            try:
+                item.set_attribute_value("sensitive", GLib.Variant("b", False))
+            except Exception:
+                pass
         return item
 
-    def _build_wait_menu(self) -> Gtk.Menu:
-        sub = Gtk.Menu()
-        for source in SOURCES:
-            remembered = source in self.watch.remembered
-            suffix = ""
-            if remembered:
-                suffix = (" · 已记住，点此关闭并忘记" if self.watch.enabled(source)
-                          else " · 未启动，点此忘记")
-            item = Gtk.CheckMenuItem(label=source_title(source) + suffix)
-            item.set_active(self.watch.enabled(source))
-            item.set_sensitive(not self.testing)
-            item.connect("activate", self._on_wait_toggle, source)
-            sub.append(item)
-        sub.append(Gtk.SeparatorMenuItem())
-        copy = Gtk.MenuItem(label="复制接入指引")
-        copy.connect("activate", lambda *_a: self._copy_instructions())
-        sub.append(copy)
-        stop = Gtk.MenuItem(label="全部停止并忘记" if self.watch.any_remembered else "全部停止")
-        stop.set_sensitive(not self.watch.empty or self.watch.any_remembered)
-        stop.connect("activate", self._on_stop_all)
-        sub.append(stop)
-        sub.show_all()
-        return sub
+    def _cmd_item(self, label: str, code: Optional[str], enabled: bool = True,
+                  check: Optional[bool] = None) -> Gio.MenuItem:
+        if check is not None:
+            label = ("✓ " if check else "　") + label
+        return self._menu_item(label, "cmd", code if code is not None else "", enabled)
 
     def _on_wait_toggle(self, _item, source: str) -> None:
         if self.testing:
@@ -736,83 +894,126 @@ class App:
         if not cleared:
             self._warn("已停止全部接收，但部分记忆未清除。请再次点击忘记。")
 
-    def _build_menu(self) -> Gtk.Menu:
-        menu = Gtk.Menu()
-        menu.attach_to_widget(self.window, None)
+    def _build_menu(self) -> Gio.Menu:
+        menu = Gio.Menu()
         state = self.state
         long_ok = bool(state.get("long", True)) and self.ready
         toy = bool(state.get("toy"))
-        toy_item = self._menu_cmd("收起逗猫棒" if toy else "拿出逗猫棒",
-                                  "PET.toy(false)" if toy else "PET.toy(true)")
-        menu.append(toy_item)
-        menu.append(self._menu_cmd("快进看她变长", "PET.demo()", long_ok))
-        actions_item = Gtk.MenuItem(label="小动作")
-        actions = Gtk.Menu()
-        self._add_action_items(actions)
-        actions.show_all()
-        actions_item.set_submenu(actions)
-        actions_item.set_sensitive(self.ready)
-        menu.append(actions_item)
-        menu.append(Gtk.SeparatorMenuItem())
-        wait_item = Gtk.MenuItem(label="陪我等 AI")
-        wait_item.set_submenu(self._build_wait_menu())
-        menu.append(wait_item)
-        menu.append(Gtk.SeparatorMenuItem())
+
+        sec = Gio.Menu()
+        sec.append_item(self._cmd_item(
+            "收起逗猫棒" if toy else "拿出逗猫棒",
+            "PET.toy(false)" if toy else "PET.toy(true)"))
+        sec.append_item(self._cmd_item("快进看她变长", "PET.demo()", long_ok))
+        menu.append_section(None, sec)
+
+        sec = Gio.Menu()
+        actions = Gio.Menu()
+        acts = state.get("acts") or []
+        for label, ident in ACT_ITEMS:
+            enabled = self.ready and (bool(acts) if ident == "" else ident in acts)
+            code = "PET.act()" if not ident else f"PET.act({_json(ident)})"
+            actions.append_item(self._cmd_item(label, code, enabled))
+        sec.append_submenu("小动作", actions)
+        wait = Gio.Menu()
+        srcs = Gio.Menu()
+        for source in SOURCES:
+            remembered = source in self.watch.remembered
+            suffix = ""
+            if remembered:
+                suffix = (" · 已记住，点此关闭并忘记" if self.watch.enabled(source)
+                          else " · 未启动，点此忘记")
+            label = ("✓ " if self.watch.enabled(source) else "　") + source_title(source) + suffix
+            srcs.append_item(self._menu_item(label, "wait", source, not self.testing))
+        wait.append_section(None, srcs)
+        rest = Gio.Menu()
+        rest.append_item(self._menu_item("复制接入指引", "copy"))
+        stop = self._menu_item(
+            "全部停止并忘记" if self.watch.any_remembered else "全部停止",
+            "stop_all", None, not self.watch.empty or self.watch.any_remembered)
+        rest.append_item(stop)
+        wait.append_section(None, rest)
+        sec.append_submenu("陪我等 AI", wait)
+        menu.append_section(None, sec)
+
+        sec = Gio.Menu()
         grow = state.get("grow", "little")
-        menu.append(self._menu_cmd("不变长", "PET.grow('none')", long_ok, grow == "none"))
-        menu.append(self._menu_cmd("一点点（你走开才长）", "PET.grow('little')", long_ok,
-                                   grow == "little"))
-        menu.append(self._menu_cmd("随便长", "PET.grow('free')", long_ok, grow == "free"))
-        menu.append(Gtk.SeparatorMenuItem())
-        menu.append(self._menu_cmd("出声", "PET.mute(false)" if state.get("muted")
-                                   else "PET.mute(true)", True, not state.get("muted")))
-        menu.append(Gtk.SeparatorMenuItem())
+        sec.append_item(self._cmd_item("不变长", "PET.grow('none')", long_ok, grow == "none"))
+        sec.append_item(self._cmd_item("一点点（你走开才长）", "PET.grow('little')",
+                                       long_ok, grow == "little"))
+        sec.append_item(self._cmd_item("随便长", "PET.grow('free')", long_ok, grow == "free"))
+        menu.append_section(None, sec)
+
+        sec = Gio.Menu()
+        sec.append_item(self._cmd_item(
+            "出声", "PET.mute(false)" if state.get("muted") else "PET.mute(true)",
+            True, not state.get("muted")))
+        menu.append_section(None, sec)
+
+        sec = Gio.Menu()
         skin = state.get("skin", "anime")
-        menu.append(self._menu_cmd("原版", "PET.skin('anime')", True, skin == "anime"))
-        menu.append(self._menu_cmd("糖猫玩偶", "PET.skin('tang')", True, skin == "tang"))
-        menu.append(self._menu_cmd("人形", "PET.skin('human')", True, skin == "human"))
-        menu.append(Gtk.SeparatorMenuItem())
+        sec.append_item(self._cmd_item("原版", "PET.skin('anime')", True, skin == "anime"))
+        sec.append_item(self._cmd_item("糖猫玩偶", "PET.skin('tang')", True, skin == "tang"))
+        sec.append_item(self._cmd_item("人形", "PET.skin('human')", True, skin == "human"))
+        menu.append_section(None, sec)
+
+        sec = Gio.Menu()
         size = state.get("size", 1)
-        menu.append(self._menu_cmd("小只", "PET.setSize(0.75)", True, size == 0.75))
-        menu.append(self._menu_cmd("刚好", "PET.setSize(1)", True, size in (1, 0)))
-        menu.append(self._menu_cmd("大只", "PET.setSize(1.4)", True, size == 1.4))
+        sec.append_item(self._cmd_item("小只", "PET.setSize(0.75)", True, size == 0.75))
+        sec.append_item(self._cmd_item("刚好", "PET.setSize(1)", True, size in (1, 0)))
+        sec.append_item(self._cmd_item("大只", "PET.setSize(1.4)", True, size == 1.4))
+        menu.append_section(None, sec)
+
+        sec = Gio.Menu()
         if self.gave_up:
-            menu.append(Gtk.SeparatorMenuItem())
-            retry = Gtk.MenuItem(label="再试一次（她没起来）")
-            retry.connect("activate", lambda *_a: self.retry())
-            menu.append(retry)
-        menu.append(Gtk.SeparatorMenuItem())
-        menu.append(self._menu_cmd("叫她回来", "PET.home()", self.ready))
-        hide = Gtk.MenuItem(label="躲起来 / 出来")
-        hide.connect("activate", lambda *_a: self.toggle_visibility())
-        menu.append(hide)
-        quit_item = Gtk.MenuItem(label="退出")
-        quit_item.connect("activate", lambda *_a: self.quit())
-        menu.append(quit_item)
-        menu.show_all()
+            sec.append_item(self._menu_item("再试一次（她没起来）", "retry"))
+        sec.append_item(self._cmd_item("叫她回来", "PET.home()", self.ready))
+        menu.append_section(None, sec)
+
+        sec = Gio.Menu()
+        sec.append_item(self._menu_item("躲起来 / 出来", "hide"))
+        sec.append_item(self._menu_item("退出", "quit"))
+        menu.append_section(None, sec)
         return menu
 
     def _root_pointer(self) -> tuple[int, int]:
-        try:
-            seat = Gdk.Display.get_default().get_default_seat()
-            _screen, x, y = seat.get_pointer().get_position()
-            return int(x), int(y)
-        except Exception:
-            return 0, 0
+        return self._pointer_pos() or (0, 0)
+
+    def _on_menu_closed(self, pop) -> None:
+        if self.menu_popover is pop:
+            self.menu_popover = None
+        GLib.idle_add(pop.unparent)
 
     def show_menu(self) -> bool:
         if self.closing:
             return False
         try:
-            menu = self._build_menu()
+            if self.window and not self.window.get_visible():
+                self.show_window()
+            if self.menu_popover is not None:
+                try:
+                    self.menu_popover.popdown()
+                except Exception:
+                    pass
+            model = self._build_menu()
+            pop = Gtk.PopoverMenu.new_from_model(model)
+            pop.set_parent(self.view)
+            pop.set_has_arrow(False)
             px, py = self._root_pointer()
-
-            def position(*_args):
-                return px, py, False
-
-            menu.popup(None, None, position, None, 0, Gdk.CURRENT_TIME)
-        except Exception:
-            pass
+            width = self.view.get_width() or 1
+            height = self.view.get_height() or 1
+            rect = Gdk.Rectangle()
+            rect.x = max(0, min(int(px), width - 1))
+            rect.y = max(0, min(int(py), height - 1))
+            rect.width = 1
+            rect.height = 1
+            pop.set_pointing_to(rect)
+            self.menu_popover = pop
+            pop.connect("closed", lambda *_a, p=pop: self._on_menu_closed(p))
+            pop.popup()
+        except Exception as exc:
+            if self.debug:
+                print("menu error", type(exc).__name__, exc, file=sys.stderr, flush=True)
         return False
 
     def toggle_visibility(self) -> None:
@@ -860,6 +1061,10 @@ class App:
                     self.show_window()
             elif data == "toggle":
                 self.toggle_visibility()
+            elif data == "tray":
+                self._on_tray_activate()
+            elif data == "menu":
+                self._on_tray_menu()
             elif data == "quit":
                 self.quit()
         except Exception:
@@ -884,7 +1089,17 @@ class App:
         except Exception:
             pass
         try:
-            Gtk.main_quit()
+            if self.tray is not None:
+                self.tray.terminate()
+                try:
+                    self.tray.wait(timeout=0.5)
+                except Exception:
+                    self.tray.kill()
+        except Exception:
+            pass
+        try:
+            if self.app is not None:
+                self.app.quit()
         except Exception:
             pass
 
@@ -926,11 +1141,18 @@ def main(argv: list[str]) -> int:
             return 0
     GLib.set_prgname("hachipet")
     GLib.set_application_name(APP_NAME)
-    Gtk.init([])
-    app = App()
-    app._start_poll()
-    Gtk.main()
-    return 0
+    application = Gtk.Application(
+        application_id="dev.jestions.HachiPet.Linux",
+        flags=Gio.ApplicationFlags.NON_UNIQUE)
+    hosts = []
+
+    def activate(application):
+        host = App(application)
+        host._start_poll()
+        hosts.append(host)
+
+    application.connect("activate", activate)
+    return application.run([sys.argv[0]])
 
 
 if __name__ == "__main__":

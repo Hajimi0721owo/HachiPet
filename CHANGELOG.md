@@ -3,7 +3,7 @@
 ## 未发布
 
 - **Windows 右键菜单**。右键点桌宠后，点到其他窗口或按 Esc 就能收起菜单。感谢 [Jestions-dev 在 PR #8 中提供的复现步骤和修复思路](https://github.com/Hajimi0721owo/HachiPet/pull/8)。
-- **Linux 预览**。新增 Python + GTK3 + WebKit2GTK 外壳（`linux/`）、Linux FIFO Hook 传输和 `tools/test_linux_agents.py`。在 Ubuntu 26.04 / GNOME 50.1 Wayland 上验证了透明窗口、菜单、输入区域点击穿透、隐藏/显示和合成 Hook 事件；未接入真实 AI 客户端验收。DSH 接入在 Linux 上未实测。
+- **Linux 预览**。新增 Python + GTK4 + WebKitGTK 6.0 外壳（`linux/`）、Linux FIFO Hook 传输和 `tools/test_linux_agents.py`；托盘图标由独立的 GTK3 小进程提供。GTK3 + WebKit2GTK 4.1 在 XWayland 下会残留透明缓冲旧帧，现已切换；在 Ubuntu 26.04 / GNOME 50.1 Wayland 上验证了透明 WebGL 窗口、菜单、输入区域点击穿透和合成 Hook 事件；未接入真实 AI 客户端验收。DSH 接入在 Linux 上未实测。
 - **DeepSeek Harness（DSH）**。新增 `dsh` 来源与 [`integrations/dsh`](integrations/dsh/README.md) host 插件；支持「仅本次全部会话」和「记住，只等我叫她」的按会话配对，插件同时注册 `hachipet-dsh` 运行时技能。Windows + DSH 0.3.0-rc.4 已实测，macOS 未验证。
 
 ## v0.4.0 · 人形皮肤、糖猫跳舞与单会话陪伴

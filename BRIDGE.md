@@ -1,6 +1,6 @@
 # 外壳与本地页面
 
-Mac 用 WKWebView 加载 `pet://app/index.html`。Windows 把 `https://hachipet.example/` 映射到本地 web 文件夹，此域名仅作虚拟来源。Linux 用 WebKit2GTK 4.1 注册 `pet://` 并同样加载 `pet://app/index.html`；GNOME Wayland 下优先通过 XWayland（X11）运行，以便定位/置顶窗口并用 XShape 限制输入区域。各端限制主页面跳转和消息来源，页面内容安全策略限制脚本、图片和数据请求。没有 HTTP 服务、模型调用、账号登录或应用内更新器。这里描述的是本项目的代码行为，未对系统组件做网络抓包。
+Mac 用 WKWebView 加载 `pet://app/index.html`。Windows 把 `https://hachipet.example/` 映射到本地 web 文件夹，此域名仅作虚拟来源。Linux 用 WebKitGTK 6.0（GTK4）注册 `pet://` 并同样加载 `pet://app/index.html`；GNOME Wayland 下优先通过 XWayland（X11）运行，以便定位/置顶窗口并用 XShape 限制输入区域。各端限制主页面跳转和消息来源，页面内容安全策略限制脚本、图片和数据请求。没有 HTTP 服务、模型调用、账号登录或应用内更新器。这里描述的是本项目的代码行为，未对系统组件做网络抓包。
 
 ## 页面发给外壳
 

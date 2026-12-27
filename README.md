@@ -86,7 +86,7 @@ Codex、Claude Code、Antigravity 和 DeepSeek Harness（DSH）可分开授权�
 | :--- | :--- | :--- |
 | **Mac · Apple 芯片** | 将「哈基米桌宠.app」拷到应用程序目录后双击（无 Dock 图标，菜单栏出现猫图标或「喵」） | 目标 macOS 13+，源码构建见 [BUILD.md](BUILD.md#macos) |
 | **Windows · x64 预览** | 将整包解压到同一文件夹后双击 `HachiPet.exe`（托盘图标可能收在 `∧` 里） | 需 .NET 4.8 与 WebView2 Runtime，保留同目录 DLL 与 `web`，构建见 [BUILD.md](BUILD.md#windows-x64-预览) |
-| **Linux · 预览** | 运行 `build/linux/HachiPet/HachiPet`；没有托盘时再次运行或 `--show` / `--toggle` 叫回，`--quit` 退出 | 需 Python 3.10+、GTK 3 与 WebKit2GTK 4.1；GNOME Wayland 需要 XWayland，构建见 [BUILD.md](BUILD.md#linux) |
+| **Linux · 预览** | 运行 `build/linux/HachiPet/HachiPet`；没有托盘时再次运行或 `--show` / `--toggle` 叫回，`--quit` 退出 | 需 Python 3.10+、GTK 4 与 WebKitGTK 6.0（托盘图标使用独立 GTK 3 小进程）；GNOME Wayland 需要 XWayland，构建见 [BUILD.md](BUILD.md#linux) |
 
 各平台都需要可用的 WebGL 2。如系统拦截未签名应用，请核对来源或按 [构建说明](BUILD.md) 在本机自行编译，保留系统安全设置。
 
@@ -96,7 +96,7 @@ Codex、Claude Code、Antigravity 和 DeepSeek Harness（DSH）可分开授权�
 - **Mac**　已在 Apple 芯片上验证启动恢复、原生菜单、三套皮肤、舞蹈播放与打断。应用使用本地签名，未经 Apple 公证。
 - **Windows x64 预览**　在 Windows 11 真机上通过 62 项原生自测和 57 项补充交互检查。自动检查的 1,152 个透明区域采样点均未拦截点击。不同屏幕缩放和 WebView2 版本的表现可能有差异。感谢 [@shadiu114514 在 PR #1 中提供的反馈与验证](https://github.com/Hajimi0721owo/HachiPet/pull/1)。
 - **陪我等 AI**　使用真实接入脚本和模拟事件验证了三家工具的会话筛选、停用和过期处理。本版尚未逐一连接真实客户端验收。
-- **Linux 预览（本分支新增）**　在 Ubuntu 26.04 / GNOME 50.1 Wayland 上验证了 Python/GTK/WebKit2GTK 宿主、透明窗口、三套皮肤页面、右键菜单、X11 输入区域（只让宠物矩形接收鼠标）、显示/隐藏与退出、Hook FIFO 的合成事件。未在真实 Codex / Claude Code / Antigravity / DSH 客户端上逐家验收；GNOME Wayland 下优先通过 XWayland 运行，缺少 XWayland 时窗口定位与点击穿透取决于合成器。
+- **Linux 预览（本分支新增）**　在 Ubuntu 26.04 / GNOME 50.1 Wayland 上验证了 Python/GTK4/WebKitGTK 6.0 宿主、透明 WebGL 窗口、三套皮肤页面、右键菜单、X11 输入区域（只让宠物矩形接收鼠标）、显示/隐藏与退出、Hook FIFO 的合成事件。未在真实 Codex / Claude Code / Antigravity / DSH 客户端上逐家验收；GNOME Wayland 下优先通过 XWayland 运行，缺少 XWayland 时窗口定位与点击穿透取决于合成器。
 
 </details>
 
