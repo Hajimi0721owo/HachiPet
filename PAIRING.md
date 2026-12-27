@@ -39,6 +39,6 @@ python3 -I -S -B ".agents/skills/hachipet-codex/scripts/hachipet_hook.py" result
 | [Codex](https://developers.openai.com/codex/hooks) | Bash 钩子的会话、轮次、工具调用号和回执。子代理可能带父会话号，还必须由命令进程内的 [CODEX_THREAD_ID](https://github.com/openai/codex/blob/main/codex-rs/core/src/exec_env.rs) 与钩子会话相符。提供根会话号时还会核对一致性。 |
 | [Claude Code](https://code.claude.com/docs/en/hooks) | 主会话 Bash 或兼容 PowerShell 钩子的会话、prompt_id、工具调用号和结构化输出。拒绝带代理标记的调用。若客户端[提供执行会话变量](https://code.claude.com/docs/en/changelog)，还须一致。 |
 | [Antigravity App / CLI](https://antigravity.google/docs/hooks/) | 原生 run_command 的 toolCall.id、CommandLine、成功回执和主对话号，要求 conversationId 等于 rootConversationId。两端共用一个选择。一次性 CLI 调用若不延续对话，绑定不能陪到下一次新会话。 |
-| DeepSeek Harness（DSH） | 主会话 `tool/call`、`tool/result` 的调用号、命令和回执。host 插件只在命令严格符合配对调用形式时附带这些字段，跳过子代理与委派会话。运行时技能 `hachipet-dsh` 由插件注册；目前只在 DSH 0.3.0-rc.4 上实测。 |
+| DeepSeek Harness（DSH） | 主会话 `tool/call`、`tool/result` 的调用号、命令和回执。host 插件只在命令严格符合配对调用形式时附带这些字段，跳过子代理与委派会话。运行时技能 `hachipet-dsh` 由插件注册；目前只在 DSH 0.3.0-rc.4 上实测。Windows 上运行这些命令的 DSH 会话须用「完全权限」；「工作区内修改」等沙箱会挡住本地通道，直接得到 `unconfirmed`。 |
 
 以上客户端都通过隔离合成链路验证。DSH 还在 Windows + DSH 0.3.0-rc.4 上实测了配对与工作状态，macOS 未验证。其他真实客户端、版本差异、命令包装和权限环境仍需实测。钩子只在内存核对必要字段，页面看不到真实编号。回执是短期随机值，客户端可能按自身策略保留工具调用。桌宠不能鉴别同一系统用户恶意伪造的本地事件。
