@@ -1,5 +1,5 @@
 // HachiPet Hooks 3 source "dsh": observe committed DSH session events and
-// hand a tiny, text-free payload to HachiPet's existing hook script.
+// hand a small local payload to HachiPet's existing hook script.
 import { spawn } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -19,8 +19,8 @@ function skillText(python, script) {
   return `用户已经选择的项目，HachiPet Hooks 3 的 DeepSeek Harness 来源。只按本人当前请求执行对应动作，不委派，不查日志、环境变量或会话 ID，不改设置、权限或信任。
 
 1. 「哈基米，陪我干活」或「只陪这个会话」用 \`bind\`。查询用 \`status\`，解除用 \`unbind\`。只有用户明确要求恢复全部且桌宠已选「仅本次全部会话」时才用 \`all\`。
-2. 在当前会话用 \`pwsh\` 工具直接执行下方第一行（把 bind 换成需要的动作）；不要用 shell 包装、串联两条或后台执行，正常遵守 DSH 的审批。
-3. 只有第一行返回单独的 \`HACHI3-\` 加 32 位小写十六进制时，才立即另起一次同会话的 pwsh 工具调用执行第二行，用完整回执替换 <本次回执>。不要复用、展示或保存回执。
+2. 在当前会话用 shell 工具（Windows 上是 \`pwsh\`）直接执行下方第一行（把 bind 换成需要的动作）；不要用 shell 包装、串联两条或后台执行，正常遵守 DSH 的审批。
+3. 只有第一行返回单独的 \`HACHI3-\` 加 32 位小写十六进制时，才立即另起一次同会话的 shell 工具调用执行第二行，用完整回执替换 <本次回执>。不要复用、展示或保存回执。
 
 \`\`\`powershell
 ${py} -I -S -B "${sp}" bind dsh
