@@ -12,6 +12,7 @@ namespace HachiPet
         private const string Zero = "00000000000000000000000000000000";
         private string selected; // null = authorized all, zero = waiting
         private readonly bool requestOnly;
+        private readonly double callWindow;
         private double since;
         private readonly Action<string, string> answer;
 
@@ -30,6 +31,9 @@ namespace HachiPet
         internal SessionScope(Source source, Action<string, string> reply, bool requestOnly)
         {
             this.requestOnly = requestOnly;
+            // DSH emits tool/call before its approval prompt; the actual
+            // pairing command, and therefore its I frame, can arrive much later.
+            callWindow = source == Source.Dsh ? 900 : 90;
             selected = requestOnly ? Zero : null;
             string prefix = @"Local\HachiPet.Hooks3." + source.ToString().ToLowerInvariant() + ".answer.";
             answer = reply ?? ((name, state) => Answer(prefix + name, state));
@@ -61,7 +65,7 @@ namespace HachiPet
 
         internal void Expire(double now)
         {
-            Prune(calls, now - 90);
+            Prune(calls, now - callWindow);
             Prune(intents, now - 15);
             Prune(replies, now - 60);
             Prune(consumed, now - 90);

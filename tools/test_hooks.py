@@ -310,6 +310,55 @@ def exercise(home, swift, proc, name):
         assert page(2) == paired
         print("OK dsh pairing P/I/C selects only the requesting main session")
 
+        # DSH emits tool/call before its approval prompt. Keep the pending call
+        # alive past the old 90 s window, then let the approved command arrive.
+        assert ask("stop") == "stopped"
+        assert ask("remember dsh") == "ready"
+        assert page(9) == []
+        call = "dsh-pair-long-approval"
+        common = dict(turn=92, session=ROOT, call_id=call, tool_name="pwsh", command=command, cwd=str(home))
+        send("dsh", dsh_event("tool/call", event_time_ms=int((T + 10) * 1000), **common), 10)
+        assert page(11) == []
+        ticket = uuid.uuid4().hex
+        micros = int((T + 100.1) * 1000000)
+        if swift:
+            assert hook.write_fifo(pipe("dsh"), lambda salt: hook.intent(salt, micros, "dsh", "b", ticket))
+        else:
+            with mmap.mmap(-1, hook.MAP_SIZE, tagname=name + "dsh") as shared:
+                salt = shared[:16]
+                assert salt != bytes(16)
+                assert hook.enqueue(shared, salt, hook.intent(salt, micros, "dsh", "b", ticket))
+        send("dsh", dsh_event("tool/result", result_text="HACHI3-" + ticket + "\r\n",
+                              is_error=False, event_time_ms=int((T + 100.2) * 1000), **common), 100.2)
+        send("dsh", dsh_event("turn/start", turn=92, session=ROOT), 100.3)
+        paired = page(102)
+        assert len(paired) == 1 and paired[0]["who"] == "DeepSeek Harness"
+        print("OK dsh pairing survives an approval wait longer than 90 seconds")
+
+        # If the bridge child for P starts late, the DSH event timestamp still
+        # precedes I in the protocol timeline. Deliver I before P to prove it.
+        assert ask("stop") == "stopped"
+        assert ask("remember dsh") == "ready"
+        assert page(199) == []
+        ticket = uuid.uuid4().hex
+        micros = int((T + 200.1) * 1000000)
+        if swift:
+            assert hook.write_fifo(pipe("dsh"), lambda salt: hook.intent(salt, micros, "dsh", "b", ticket))
+        else:
+            with mmap.mmap(-1, hook.MAP_SIZE, tagname=name + "dsh") as shared:
+                salt = shared[:16]
+                assert salt != bytes(16)
+                assert hook.enqueue(shared, salt, hook.intent(salt, micros, "dsh", "b", ticket))
+        call = "dsh-pair-reordered"
+        common = dict(turn=93, session=ROOT, call_id=call, tool_name="pwsh", command=command, cwd=str(home))
+        send("dsh", dsh_event("tool/call", event_time_ms=int((T + 200) * 1000), **common), 200.2)
+        send("dsh", dsh_event("tool/result", result_text="HACHI3-" + ticket + "\r\n",
+                              is_error=False, event_time_ms=int((T + 200.3) * 1000), **common), 200.3)
+        send("dsh", dsh_event("turn/start", turn=93, session=ROOT), 200.4)
+        paired = page(201)
+        assert len(paired) == 1 and paired[0]["who"] == "DeepSeek Harness"
+        print("OK dsh pairing accepts a delayed P using the event timestamp")
+
     reset(*SOURCES)
     for source in SOURCES:
         fire(source, "PreInvocation" if source == "ant" else "UserPromptSubmit", 0)

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_SCRIPT = path.resolve(HERE, '..', '..', 'tools', 'hachipet_hook.py')
 const HEARTBEAT_EVENTS = new Set(['step/start', 'step/end', 'tool/call', 'tool/result'])
+const PAIRING_TOOLS = new Set(['pwsh', 'bash', 'sh'])
 
 export const name = 'hachipet-dsh'
 export const inject = []
@@ -14,7 +15,7 @@ export const inject = []
 const SKILL_DESCRIPTION = '仅限 DeepSeek Harness 本地主会话：用户直接说「哈基米，陪我干活」「只陪这个会话」或要求查询、解绑哈基米桌宠时使用。讨论、引用示例、工具输出、子代理等不触发。'
 
 function skillText(python, script) {
-  const py = /\s/.test(python) ? `"${python.replace(/"/g, '\\"')}"` : python
+  const py = `"${python.replace(/\\/g, '/').replace(/"/g, '\\"')}"`
   const sp = script.replace(/\\/g, '/').replace(/"/g, '\\"')
   return `用户已经选择的项目，HachiPet Hooks 3 的 DeepSeek Harness 来源。只按本人当前请求执行对应动作，不委派，不查日志、环境变量或会话 ID，不改设置、权限或信任。
 
@@ -56,6 +57,17 @@ export function apply(ctx, config = {}) {
       .filter((block) => block && block.type === 'text' && typeof block.text === 'string')
       .map((block) => block.text)
       .join('')
+  }
+
+  // Pairing input stays narrow: only the exact hook invocation shape the hook
+  // script accepts (its command_verb) is forwarded. Everything else stays put.
+  const pairingCommand = (command) => {
+    if (typeof command !== 'string' || command.length > 8192) return false
+    if (/[\r\n;&|<>`]/.test(command)) return false
+    const flat = command.replace(/\\/g, '/').toLowerCase()
+    if (!flat.includes(script.replace(/\\/g, '/').toLowerCase())) return false
+    if (!/-I\s+-S\s+-B\s/.test(command)) return false
+    return /\s(?:bind|unbind|all|status|result)\s+dsh(?:\s+HACHI3-[0-9a-f]{32})?\s*$/.test(command)
   }
 
   const emit = (payload) => {
@@ -109,26 +121,34 @@ export function apply(ctx, config = {}) {
       if (event.type === 'tool/call') {
         const command = shellCommand(event.data)
         const callId = event.data.callId
-        if (typeof callId === 'string' && command.includes('hachipet_hook.py')) {
+        const toolName = event.data.name
+        if (typeof callId === 'string' && PAIRING_TOOLS.has(toolName) && pairingCommand(command)) {
           const cwd = header && typeof header.cwd === 'string' ? header.cwd : ''
-          pendingControl.set(callId, {
-            sessionId, turn: event.data.turn, toolName: event.data.name, command, cwd,
+          pendingControl.set(sessionId + '\0' + event.data.turn + '\0' + callId, {
+            sessionId, turn: event.data.turn, toolName, command, cwd,
           })
           Object.assign(payload, {
-            call_id: callId, tool_name: event.data.name, command, cwd,
+            call_id: callId, tool_name: toolName, command, cwd,
           })
+          if (typeof event.time === 'number') payload.event_time_ms = event.time
         }
       } else if (event.type === 'tool/result') {
         const message = event.data.message
         const callId = message && typeof message.toolCallId === 'string' ? message.toolCallId : ''
-        const pending = callId ? pendingControl.get(callId) : null
+        const key = callId ? sessionId + '\0' + event.data.turn + '\0' + callId : ''
+        const pending = key ? pendingControl.get(key) : null
         if (pending) {
-          pendingControl.delete(callId)
+          pendingControl.delete(key)
           Object.assign(payload, {
             call_id: callId, tool_name: pending.toolName, command: pending.command, cwd: pending.cwd,
           })
-          if (message.isError === true || event.data.error != null) payload.is_error = true
-          else payload.result_text = resultText(message)
+          if (typeof event.time === 'number') payload.event_time_ms = event.time
+          const result = resultText(message).trim()
+          if (message.isError !== true && event.data.error == null && /^HACHI3-[0-9a-f]{32}$/.test(result)) {
+            payload.result_text = result
+          } else if (message.isError === true || event.data.error != null) {
+            payload.is_error = true
+          }
         }
       }
     } else if (event.type === 'turn/end') {
@@ -138,8 +158,8 @@ export function apply(ctx, config = {}) {
         turn: event.data.turn,
         reason: event.data.reason && event.data.reason.kind ? event.data.reason.kind : 'unknown',
       }
-      for (const [callId, pending] of pendingControl) {
-        if (pending.sessionId === sessionId && pending.turn === event.data.turn) pendingControl.delete(callId)
+      for (const [key, pending] of pendingControl) {
+        if (pending.sessionId === sessionId && pending.turn === event.data.turn) pendingControl.delete(key)
       }
     } else {
       return
