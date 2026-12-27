@@ -75,5 +75,33 @@
   "toy_fish"
  ],
  "headRatio": 1.94,
- "fur": false
+ "fur": false,
+ "skits": {
+  "eat": {
+   "w": 1254,
+   "h": 1254,
+   "cx": 625.5,
+   "top": 40,
+   "foot": 1188,
+   "bodyW": 1011,
+   "images": [
+    "eat_a",
+    "eat_b",
+    "eat_c"
+   ]
+  },
+  "bath": {
+   "w": 2150.4,
+   "h": 1434.3,
+   "cx": 1074.2,
+   "top": 98.7,
+   "foot": 1350.3,
+   "bodyW": 2123.1,
+   "slow": true,
+   "images": [
+    "bath_a",
+    "bath_b"
+   ]
+  }
+ }
 }

@@ -21,8 +21,8 @@ SKITS = {
         "magic": ["magic_a", "magic_b"],
         "blow": ["blow"],
     },
-    "gpt": {},
-    "fish": {},
+    "gpt": {"eat": FISH, "bath": ["bath_a", "bath_b"]},
+    "fish": {"eat": FISH, "bath": ["bath_a", "bath_b"]},
 }
 VOICE = "done_a done_b long_a hang_a pop_a pop_b panic_a hug_a wake_a poke_a".split()
 POSES = "hang noodle_free noodle_held noodle_panic noodle_reach noodle_work sit sit_happy sit_hug sit_sleep toy_fish".split()

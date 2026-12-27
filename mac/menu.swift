@@ -46,8 +46,16 @@ extension App: NSMenuDelegate {
         top.submenu = sub; return top
     }
     func menuNeedsUpdate(_ m: NSMenu) {
-        if let can = state["acts"] as? [String] { for i in m.items.first(where: { $0.title == "小动作" })?.submenu?.items ?? [] { let id = i.identifier?.rawValue ?? ""; i.isEnabled = id.isEmpty || can.contains(id) } }
         let yes = { (k: String) in self.state[k] as? Bool == true }, size = state["size"] as? Double ?? 1, skin = state["skin"] as? String ?? "anime", grow = state["grow"] as? String ?? "little"
+        let eatLabel = skin == "gpt" ? "吃溏心蛋" : skin == "fish" ? "吃白米饭" : "吃小鱼干"
+        if let sub = m.items.first(where: { $0.title == "小动作" })?.submenu {
+            let can = state["acts"] as? [String]
+            for i in sub.items {
+                let id = i.identifier?.rawValue ?? ""
+                if id == "eat" { i.title = eatLabel }
+                if let can = can { i.isEnabled = id.isEmpty || can.contains(id) }
+            }
+        }
         let long = state["long"] as? Bool ?? true; m.autoenablesItems = false        // 人形不会变长：和长度有关的几项灰掉
         let toyLabel = skin == "gpt" ? "逗龙棒" : skin == "fish" ? "逗鱼棒" : "逗猫棒"
         for i in m.items {

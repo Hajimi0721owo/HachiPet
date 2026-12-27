@@ -163,6 +163,11 @@ review-*.txt
 !/web/art/tang/sit_hug.png
 !/web/art/tang/sit_sleep.png
 !/web/art/tang/toy_fish.png
+!/web/art/gpt/bath_a.png
+!/web/art/gpt/bath_b.png
+!/web/art/gpt/eat_a.png
+!/web/art/gpt/eat_b.png
+!/web/art/gpt/eat_c.png
 !/web/art/gpt/hang.png
 !/web/art/gpt/noodle_free.png
 !/web/art/gpt/noodle_held.png
@@ -175,6 +180,11 @@ review-*.txt
 !/web/art/gpt/sit_hug.png
 !/web/art/gpt/sit_sleep.png
 !/web/art/gpt/toy_fish.png
+!/web/art/fish/bath_a.png
+!/web/art/fish/bath_b.png
+!/web/art/fish/eat_a.png
+!/web/art/fish/eat_b.png
+!/web/art/fish/eat_c.png
 !/web/art/fish/hang.png
 !/web/art/fish/noodle_free.png
 !/web/art/fish/noodle_held.png

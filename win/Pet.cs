@@ -646,11 +646,13 @@ namespace HachiPet
             syncMenu = delegate
             {
                 string toyLabel = state.skin == "gpt" ? "逗龙棒" : state.skin == "fish" ? "逗鱼棒" : "逗猫棒";
+                string eatLabel = state.skin == "gpt" ? "吃溏心蛋" : state.skin == "fish" ? "吃白米饭" : "吃小鱼干";
                 toy.Text = state.toy ? "收起" + toyLabel : "拿出" + toyLabel;
                 demo.Enabled = none.Enabled = little.Enabled = free.Enabled = state.@long ?? true;
                 foreach (ToolStripMenuItem action in actions.DropDownItems)
                 {
                     string id = (string)action.Tag;
+                    if (id == "eat") action.Text = eatLabel;
                     action.Enabled = state.acts != null &&
                         (id.Length == 0 ? state.acts.Length > 0 : Array.IndexOf(state.acts, id) >= 0);
                 }
