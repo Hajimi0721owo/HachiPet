@@ -86,7 +86,7 @@ Codex、Claude Code、Antigravity 和 DeepSeek Harness（DSH）可分开授权�
 | :--- | :--- | :--- |
 | **Mac · Apple 芯片** | 将「哈基米桌宠.app」拷到应用程序目录后双击（无 Dock 图标，菜单栏出现猫图标或「喵」） | 目标 macOS 13+，源码构建见 [BUILD.md](BUILD.md#macos) |
 | **Windows · x64 预览** | 将整包解压到同一文件夹后双击 `HachiPet.exe`（托盘图标可能收在 `∧` 里） | 需 .NET 4.8 与 WebView2 Runtime，保留同目录 DLL 与 `web`，构建见 [BUILD.md](BUILD.md#windows-x64-预览) |
-| **Linux · 预览** | 运行 `build/linux/HachiPet/HachiPet`；没有托盘时再次运行或 `--show` / `--toggle` 叫回，`--quit` 退出 | 需 Python 3.10+、GTK 3 与 WebKit2GTK 4.1；GNOME Wayland 会优先跑 XWayland，构建见 [BUILD.md](BUILD.md#linux) |
+| **Linux · 预览** | 运行 `build/linux/HachiPet/HachiPet`；没有托盘时再次运行或 `--show` / `--toggle` 叫回，`--quit` 退出 | 需 Python 3.10+、GTK 3 与 WebKit2GTK 4.1；GNOME Wayland 需要 XWayland，构建见 [BUILD.md](BUILD.md#linux) |
 
 各平台都需要可用的 WebGL 2。如系统拦截未签名应用，请核对来源或按 [构建说明](BUILD.md) 在本机自行编译，保留系统安全设置。
 

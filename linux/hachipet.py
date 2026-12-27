@@ -27,9 +27,8 @@ if not (WEB / "index.html").is_file() and (HERE / "web" / "index.html").is_file(
     WEB = HERE / "web"
     ROOT = HERE
 
-# GNOME Wayland 不允许普通客户端定位/置顶/塑形窗口；有 XWayland 时用 X11 后端。
-if (os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland"
-        and os.environ.get("DISPLAY") and not os.environ.get("GDK_BACKEND")):
+# GNOME Wayland 不允许普通客户端定位/置顶/塑形窗口；用 XWayland 的 X11 后端。
+if os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland":
     os.environ["GDK_BACKEND"] = "x11"
 
 sys.path.insert(0, str(HERE))
@@ -38,11 +37,6 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("WebKit2", "4.1")
 from gi.repository import Gdk, Gio, GLib, Gtk, WebKit2  # noqa: E402
-
-try:
-    import cairo  # noqa: E402
-except Exception:  # noqa: BLE001
-    cairo = None
 
 from agents import (  # noqa: E402
     AgentWatch, Consent, RequestMemory, SOURCES, title as source_title,
@@ -407,20 +401,15 @@ class App:
             gdk_win = self.window.get_window()
             if gdk_win is None:
                 return
-            ok = _xshape_set(gdk_win, self.rects)
-            if self.view is not None:
+            # Shape only the toplevel before the page has drawn.  Giving the
+            # WebView's own GdkWindow an empty input shape makes WebKitGTK
+            # 2.52 render black (and sometimes crash WebKitWebProcess); only
+            # shape it once a real (non-empty) hit rectangle is known.
+            _xshape_set(gdk_win, self.rects)
+            if self.rects and self.view is not None:
                 vw = self.view.get_window()
                 if vw is not None:
                     _xshape_set(vw, self.rects)
-            if not ok and cairo is not None:
-                region = cairo.Region()
-                for x, y, w, h in self.rects:
-                    if w > 0 and h > 0:
-                        region.union(cairo.RectangleInt(x, y, w, h))
-                try:
-                    gdk_win.input_shape_combine_region(region, 0, 0)
-                except Exception:
-                    pass
             if self.debug:
                 print("shape", len(self.rects), "rects", file=sys.stderr, flush=True)
         except Exception as exc:
@@ -847,6 +836,11 @@ def send_command(cmd: str) -> bool:
 
 
 def main(argv: list[str]) -> int:
+    if (os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland"
+            and not os.environ.get("DISPLAY")):
+        print("HachiPet Linux 需要 XWayland（Wayland 会话里没有 DISPLAY）；"
+              "请在支持 XWayland 的会话里运行。", file=sys.stderr)
+        return 3
     # 短命令：--show / --toggle / --quit，发送给正在运行的实例
     if len(argv) == 2 and argv[1] in ("--show", "--toggle", "--quit"):
         ok = send_command(argv[1][2:])

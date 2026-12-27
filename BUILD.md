@@ -40,7 +40,7 @@ sh linux/build.sh
 build/linux/HachiPet/HachiPet
 ```
 
-构建会复用 `tools/stage.py` 的网页素材清单，并把 `linux/hachipet.py`、`linux/agents.py` 和一个 `HachiPet` 启动器放进输出目录。GNOME Wayland 有 XWayland 时外壳会自动用 `GDK_BACKEND=x11` 启动，以便定位、置顶和用 XShape 限制鼠标输入区域；没有 XWayland 时仍可尝试原生 Wayland，但窗口位置/点击穿透由合成器决定。没有托盘图标时，再次运行启动器或 `--show` / `--toggle` 可把躲起来的桌宠叫回来，`--quit` 退出正在运行的实例。
+构建会复用 `tools/stage.py` 的网页素材清单，并把 `linux/hachipet.py`、`linux/agents.py` 和一个 `HachiPet` 启动器放进输出目录。GNOME Wayland 下外壳会自动用 `GDK_BACKEND=x11`（XWayland）启动，以便定位、置顶和用 XShape 限制鼠标输入区域；没有 XWayland 时会明确退出，不会留下挡住桌面的全屏窗口。没有托盘图标时，再次运行启动器或 `--show` / `--toggle` 可把躲起来的桌宠叫回来，`--quit` 退出正在运行的实例。
 
 Linux 的 Hook 传输使用 `$XDG_CACHE_HOME/hachipet/local.hachipet.hooks3.<source>` 私有 FIFO。`tools/hachipet_hook.py` 已包含 Linux 分支，`tools/setup.py` 的部署流程与 macOS 相同；实际部署仍按 [GUIDE.md](GUIDE.md) 预览、确认再写入。
 
