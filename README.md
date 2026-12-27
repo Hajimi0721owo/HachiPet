@@ -96,7 +96,7 @@ Codex、Claude Code、Antigravity 和 DeepSeek Harness（DSH）可分开授权�
 - **Mac**　已在 Apple 芯片上验证启动恢复、原生菜单、三套皮肤、舞蹈播放与打断。应用使用本地签名，未经 Apple 公证。
 - **Windows x64 预览**　在 Windows 11 真机上通过 62 项原生自测和 57 项补充交互检查。自动检查的 1,152 个透明区域采样点均未拦截点击。不同屏幕缩放和 WebView2 版本的表现可能有差异。感谢 [@shadiu114514 在 PR #1 中提供的反馈与验证](https://github.com/Hajimi0721owo/HachiPet/pull/1)。
 - **陪我等 AI**　使用真实接入脚本和模拟事件验证了会话筛选、停用和过期处理。Linux 上已用真实 Codex 0.180.0、Claude Code 2.1.358（两者使用 DeepSeek API）和 DSH 0.2.2-rc.1 验证接收、配对和等待；Antigravity 未实机验收。
-- **Linux 预览（本分支新增）**　在 Ubuntu 26.04 / GNOME 50.1 Wayland 上验证了 Python/GTK4/WebKitGTK 6.0 宿主、透明 WebGL 窗口、三套皮肤页面、右键菜单、X11 输入区域（只让宠物矩形接收鼠标）、显示/隐藏与退出、Hook FIFO。已用真实 DSH 0.2.2-rc.1、Codex 0.180.0 和 Claude Code 2.1.358（后两者使用 DeepSeek API）验证接收、配对和等待状态；Antigravity 未实测。GNOME Wayland 下优先通过 XWayland 运行，缺少 XWayland 时窗口定位与点击穿透取决于合成器。
+- **Linux 预览**　在 Ubuntu 26.04 / GNOME 50.1 Wayland 上验证了 Python/GTK4/WebKitGTK 6.0 宿主、透明 WebGL 窗口、三套皮肤页面、右键菜单、X11 输入区域（只让宠物矩形接收鼠标）、显示/隐藏与退出、Hook FIFO。已用真实 DSH 0.2.2-rc.1、Codex 0.180.0 和 Claude Code 2.1.358（后两者使用 DeepSeek API）验证接收、配对和等待状态；Antigravity 未实测。GNOME Wayland 下需要 XWayland（通过 X11 后端运行）；没有 `DISPLAY` 时程序会报错退出，不提供原生 Wayland 后端。
 
 </details>
 
