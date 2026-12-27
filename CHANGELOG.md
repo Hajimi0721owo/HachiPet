@@ -3,6 +3,7 @@
 ## 未发布
 
 - **Windows 右键菜单**。右键点桌宠后，点到其他窗口或按 Esc 就能收起菜单。感谢 [Jestions-dev 在 PR #8 中提供的复现步骤和修复思路](https://github.com/Hajimi0721owo/HachiPet/pull/8)。
+- **DeepSeek Harness（DSH）**。新增 `dsh` 来源与 [`integrations/dsh`](integrations/dsh/README.md) host 插件；支持「仅本次全部会话」和「记住，只等我叫她」的按会话配对，插件同时注册 `hachipet-dsh` 运行时技能。Windows + DSH 0.3.0-rc.4 已实测，macOS 未验证。
 
 ## v0.4.0 · 人形皮肤、糖猫跳舞与单会话陪伴
 
