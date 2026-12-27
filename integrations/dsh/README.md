@@ -43,7 +43,8 @@ global `AGENTS.md` edits are needed.
 - `hookScript` and `python` can be overridden in the bundle config; empty
   values use the repo's `tools/hachipet_hook.py` and `python`/`python3`.
   A Python override should be `python`/`python3` or a real interpreter path as
-  reported by `sys.executable`, not the Windows `py` launcher.
+  reported by `sys.executable`, not the Windows `py` launcher. On Windows the
+  path must not contain spaces (the skill emits a single foreground command).
 - DSH's `session/event` marks subagent sessions; they are skipped. If a plugin
   reload happens mid-turn, that turn has no `turn/start` until the next turn.
 
