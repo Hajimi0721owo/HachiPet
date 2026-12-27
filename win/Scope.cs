@@ -13,6 +13,7 @@ namespace HachiPet
         private string selected; // null = authorized all, zero = waiting
         private readonly bool requestOnly;
         private readonly double callWindow;
+        private readonly bool allowDelayedP;
         private double since;
         private readonly Action<string, string> answer;
 
@@ -34,6 +35,9 @@ namespace HachiPet
             // DSH emits tool/call before its approval prompt; the actual
             // pairing command, and therefore its I frame, can arrive much later.
             callWindow = source == Source.Dsh ? 900 : 90;
+            // DSH's I frame may arrive before a queued P child even though the
+            // event timestamp puts P first. Keep that P eligible while pending.
+            allowDelayedP = source == Source.Dsh;
             selected = requestOnly ? Zero : null;
             string prefix = @"Local\HachiPet.Hooks3." + source.ToString().ToLowerInvariant() + ".answer.";
             answer = reply ?? ((name, state) => Answer(prefix + name, state));
@@ -99,7 +103,8 @@ namespace HachiPet
                 answer(extra, replies.TryGetValue(key, out result) ? result.Extra : "unconfirmed");
                 return false;
             }
-            if (time < since) return false;
+            if (time < since && !(allowDelayedP && action == 'P' && selected == Zero
+                                  && intents.Count > 0 && (verb == 'b' || verb == '!'))) return false;
             var record = new Record { Verb = verb, Scope = scope, Extra = extra, Time = time };
             if (action == 'P')
             {
