@@ -183,7 +183,7 @@ class _X11:
         ok = self.x11.XQueryPointer(self.dpy, self.root, ctypes.byref(rr),
                                     ctypes.byref(cr), ctypes.byref(rx), ctypes.byref(ry),
                                     ctypes.byref(wx), ctypes.byref(wy), ctypes.byref(mask))
-        return (rx.value, ry.value, mask.value) if ok else None
+        return (rx.value, ry.value, mask.value, cr.value) if ok else None
 
     def origin(self, win: int) -> Optional[tuple[int, int]]:
         dx = ctypes.c_int()
@@ -280,6 +280,7 @@ class App:
         self.scale = 1.0
         self.actions = Gio.SimpleActionGroup()
         self.menu_popover = None
+        self.menu_open = False
         self.web_ctx = WebKit.WebContext.get_default()
         self.web_ctx.register_uri_scheme("pet", self._scheme)
         self.debug = os.environ.get("HACHIPET_DEBUG") == "1"
@@ -624,11 +625,16 @@ class App:
         if not self.window or not self.xid:
             return
         try:
-            # Hit rectangles arrive in page CSS pixels. XWayland scales the
-            # X11 window (2x here) while the page viewport stays logical.
-            scale = max(1, int(self.window.get_scale_factor()))
-            rects = [(x * scale, y * scale, w * scale, h * scale)
-                     for x, y, w, h in self.rects]
+            if self.menu_open and self.wa is not None:
+                # Let the popover receive clicks on the otherwise
+                # pointer-transparent desktop area, so GTK can dismiss it.
+                rects = [(0, 0, self.wa[2], self.wa[3])]
+            else:
+                # Hit rectangles arrive in page CSS pixels. XWayland scales
+                # the X11 window (2x here) while the viewport stays logical.
+                scale = max(1, int(self.window.get_scale_factor()))
+                rects = [(x * scale, y * scale, w * scale, h * scale)
+                         for x, y, w, h in self.rects]
             self.x.shape_input(self.xid, rects)
             if self.debug:
                 print("shape", len(self.rects), "rects", file=sys.stderr, flush=True)
@@ -672,11 +678,17 @@ class App:
                     self.js(f"PET.pointer({pos[0]},{pos[1]})")
                     self.sent_at = now
                 self._check_idle(now)
+                if self.menu_open:
+                    p = self.x.pointer()
+                    if p and (p[2] & (1 << 8)) and p[3] == self.xid:
+                        self._dismiss_menu()
         except Exception:
             pass
-        # 下次轮询：靠近宠物时快一点，平时 5Hz；隐藏时 1Hz
+        # 下次轮询：菜单打开/靠近宠物时快一点，平时 5Hz；隐藏时 1Hz
         if not self.window or not self.window.get_visible():
             delay = 1.0
+        elif self.menu_open:
+            delay = 0.03
         elif self.want_pointer and self.every < 20:
             delay = 1.0 / 60.0 if time.monotonic() - self.moved_at < 3 else 0.05
         else:
@@ -778,6 +790,9 @@ class App:
             action = Gio.SimpleAction.new(name, GLib.VariantType.new("s"))
             action.connect("activate", self._on_action_activated)
             self.actions.add_action(action)
+        disabled = Gio.SimpleAction.new("disabled", None)
+        disabled.set_enabled(False)
+        self.actions.add_action(disabled)
 
     def _on_action_activated(self, action, parameter) -> None:
         name = action.get_name()
@@ -854,14 +869,11 @@ class App:
 
     def _menu_item(self, label: str, action: str,
                    target: Optional[str] = None, enabled: bool = True) -> Gio.MenuItem:
+        if not enabled:
+            return Gio.MenuItem.new(label, "win.disabled")
         item = Gio.MenuItem.new(label, "win." + action)
         if target is not None:
             item.set_action_and_target_value("win." + action, GLib.Variant("s", target))
-        if not enabled:
-            try:
-                item.set_attribute_value("sensitive", GLib.Variant("b", False))
-            except Exception:
-                pass
         return item
 
     def _cmd_item(self, label: str, code: Optional[str], enabled: bool = True,
@@ -982,7 +994,13 @@ class App:
     def _on_menu_closed(self, pop) -> None:
         if self.menu_popover is pop:
             self.menu_popover = None
+            self.menu_open = False
+            self._apply_shape()
         GLib.idle_add(pop.unparent)
+
+    def _dismiss_menu(self) -> None:
+        if self.menu_popover is not None:
+            self.menu_popover.popdown()
 
     def show_menu(self) -> bool:
         if self.closing:
@@ -998,6 +1016,8 @@ class App:
             model = self._build_menu()
             pop = Gtk.PopoverMenu.new_from_model(model)
             pop.set_parent(self.view)
+            self.menu_open = True
+            self._apply_shape()
             pop.set_has_arrow(False)
             px, py = self._root_pointer()
             width = self.view.get_width() or 1
@@ -1012,6 +1032,8 @@ class App:
             pop.connect("closed", lambda *_a, p=pop: self._on_menu_closed(p))
             pop.popup()
         except Exception as exc:
+            self.menu_open = False
+            self._apply_shape()
             if self.debug:
                 print("menu error", type(exc).__name__, exc, file=sys.stderr, flush=True)
         return False
