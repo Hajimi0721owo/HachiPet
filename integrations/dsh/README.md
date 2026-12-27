@@ -4,14 +4,19 @@ This folder is a small DeepSeek Harness host bundle. It feeds HachiPet's
 fourth Hooks 3 source, `dsh`, from DSH's committed `session/event` feed.
 
 It was built and tested on Windows against DSH 0.3.0-rc.4 and HachiPet v0.4.0
-(the `feat/dsh-integration` branch). macOS and Linux are untested.
+(the `feat/dsh-integration` branch). The engine floor is DSH 0.2.2-rc.1;
+Linux pairing and the 45-second waiting state were verified on DSH
+0.2.2-rc.1. macOS is untested.
 
 ## Use
 
 1. Build and start HachiPet from this branch (see `BUILD.md`).
 2. In DSH's plugin manager, install this directory (`integrations/dsh`) as a
    local bundle. It inserts one host plugin, `hachipet-dsh`, and registers the
-   `hachipet-dsh` runtime skill for pairing commands.
+   `hachipet-dsh` runtime skill for pairing commands. If DSH copies the bundle
+   into its profile, point the plugin's `hookScript` config at the HachiPet
+   `tools/hachipet_hook.py` (or make `<profile>/tools` point to it); an empty
+   `hookScript` assumes the bundle runs inside the HachiPet checkout.
 3. Right-click HachiPet → **陪我等 AI → DeepSeek Harness** and pick a consent:
    - **记住，只等我叫她**: HachiPet remembers that DSH may be called. Later,
      in a main DSH session, say **哈基米，陪我干活** (or **只陪这个会话**);

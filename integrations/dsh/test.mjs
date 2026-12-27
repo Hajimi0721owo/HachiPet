@@ -25,14 +25,15 @@ test('session events become compact, ordered hook payloads; subagents are ignore
       on(type, cb) { if (type === 'session/event') handler = cb },
       effect(fn) { dispose = fn() },
       inject(_names, cb) { cb({ skills: { register(value) { skill = value } } }) },
-    }, { hookScript: script, python: process.env.PYTHON || 'python' })
+    }, { hookScript: script, python: process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3') })
     assert.equal(typeof handler, 'function')
     assert.equal(skill.name, 'hachipet-dsh')
     assert.equal(skill.source, 'runtime')
     assert.match(skill.description, /陪我干活/)
     assert.match(skill.content, / bind dsh\n/)
     assert.match(skill.content, / result dsh <本次回执>/)
-    if (!process.env.PYTHON) assert.match(skill.content, /\npython -I -S -B /)
+    if (!process.env.PYTHON) assert.match(skill.content,
+      process.platform === 'win32' ? /\npython -I -S -B / : /\npython3 -I -S -B /)
     const main = { id: 'synthetic-main', header: { delegationDepth: 0 } }
     const child = { id: 'synthetic-child', header: { origin: 'subagent', delegationDepth: 1 } }
     const send = (type, data, session = main) => handler(session, { type, data })
@@ -86,7 +87,7 @@ test('only the pairing command and its result carry shell/control fields', async
       on(type, cb) { if (type === 'session/event') handler = cb },
       effect(fn) { dispose = fn() },
       inject(_names, cb) { cb({ skills: { register() {} } }) },
-    }, { hookScript: script, python: process.env.PYTHON || 'python' })
+    }, { hookScript: script, python: process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3') })
     const main = { id: 'synthetic-main', header: { delegationDepth: 0, cwd: 'C:/synthetic-project' } }
     const send = (type, data, extra = {}) => handler(main, { type, data, ...extra })
     const command = 'python -I -S -B "' + script.replace(/\\/g, '/') + '" bind dsh'
