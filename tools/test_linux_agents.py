@@ -71,9 +71,16 @@ def main():
         assert json.loads(Path(memory.path).read_text()) == {}
 
         watch = AgentWatch(None)
-        assert watch.empty and not watch.start("codex", "all") is False
+        assert watch.empty and watch.start("codex", "all") is True
         assert not watch.empty and watch.enabled("codex")
         assert watch.stop("codex") and watch.empty
+        watch.shutdown()
+
+        # A remembered grant starts request-only after a restart.
+        memory.change("claude", True)
+        watch = AgentWatch(memory)
+        assert "claude" in watch.remembered and watch.enabled("claude")
+        assert watch.stop("claude") and not memory.contains("claude")
         watch.shutdown()
 
     print("OK Linux FIFO, Stop end, request-only, memory, watch")
