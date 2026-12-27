@@ -339,7 +339,7 @@ class App:
         try:
             init = FAIL_SCRIPT + "window.petKeepAudioActive = true;"
             if len(self.screens) > 1:
-                init += f"window.petScreens = {_json(self.screens)};"
+                init += f"window.petMovingView = true; window.petScreens = {_json(self.screens)};"
             script = WebKit.UserScript.new(
                 init, WebKit.UserContentInjectedFrames.TOP_FRAME,
                 WebKit.UserScriptInjectionTime.START, None, None)

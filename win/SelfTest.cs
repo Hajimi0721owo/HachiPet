@@ -567,6 +567,61 @@ namespace HachiPet
             Check("无效隔离开关被拒绝", rejected);
         }
 
+        private void CheckDisplayLayout()
+        {
+            var frames = new[] { new Rectangle(0, 0, 1920, 1080), new Rectangle(-1440, -120, 1440, 900) };
+            var areas = new[] { new Rectangle(0, 0, 1920, 1040), new Rectangle(-1400, -120, 1400, 900) };
+            var layout = new DisplayLayout(frames, areas);
+            var screens = layout.Screens(1.5);
+            Check("负坐标和 150% 缩放换算", screens[0][0][0] == 960 && screens[0][0][1] == 80 &&
+                screens[1][1][0] * 1.5 == 40);
+            var bounds = Rectangle.Empty;
+            var hits = layout.ClipHits(new[] { new Rectangle(1400, 200, 80, 100),
+                new Rectangle(1500, 1160, 40, 40), new Rectangle(0, 1000, 80, 100) }, ref bounds);
+            Check("跨屏命中框避开任务栏和空白", hits.Length == 2 && bounds == new Rectangle(1400, 200, 80, 100));
+        }
+
+        private async Task ExerciseDisplays()
+        {
+            CheckDisplayLayout();
+            primaryOnly = false;
+            var layout = DisplayLayout.Capture(false);
+            if (layout.WorkAreas.Length == 1)
+            {
+                // Exercise the real composition controller even on a one-monitor test machine.
+                var area = layout.Bounds;
+                var left = new Rectangle(area.X, area.Y, area.Width / 2, area.Height);
+                var right = Rectangle.FromLTRB(left.Right, area.Y, area.Right, area.Bottom);
+                var frames = new[] { right, left };
+                layout = new DisplayLayout(frames, frames);
+                Log("Cross-screen test: simulated side-by-side displays");
+            }
+            ApplyLayout(layout);
+            await web.ExecuteScriptAsync("PET.brain.wake();PET.home()");
+            var first = layout.WorkAreas[0];
+            var second = layout.WorkAreas[1];
+            Check("切换多屏布局后主屏可抓取", await WaitFor("PET.body.mode==='sit'",
+                hostReady: () => !mouse.Empty && first.Contains(PointToClient(
+                    new Point(mouse.Left + mouse.Width / 2, mouse.Top + mouse.Height / 2)))));
+            foreach (var area in new[] { second, first })
+            {
+                Point start = new Point(mouse.Left + mouse.Width / 2, mouse.Top + mouse.Height / 2);
+                Point local = PointToClient(start);
+                double x = local.X / scale, y = local.Y / scale;
+                double endX = (area.Left + area.Width / 2) / scale;
+                double endY = (area.Top + area.Height / 2) / scale;
+                SendMouse(MouseWindow.LeftDown, x, y);
+                await Pull(x, y, endX, endY);
+                Check("跨屏期间持续抓取", mouse.Dragging && await WaitFor("!!PET.body.pull"));
+                SendMouse(MouseWindow.LeftUp, endX, endY);
+                Check("跨屏落地并释放原位置", await WaitFor(
+                    "PET.body.mode==='sit' && !PET.body.pull && !PET.body.landing", 6000,
+                    () => !mouse.Empty && !mouse.Accepts(start) &&
+                        area.Contains(PointToClient(new Point(mouse.Left + mouse.Width / 2,
+                            mouse.Top + mouse.Height / 2)))));
+            }
+        }
+
         private async void SelfTest()
         {
             try
@@ -595,6 +650,7 @@ namespace HachiPet
                 await ExerciseMouse();
                 await ExerciseBridge();
                 await CheckRoutingRepair();
+                await ExerciseDisplays();
                 Log(exitCode == 0 ? "PASS all" : "FAIL see above");
                 Close();
             }

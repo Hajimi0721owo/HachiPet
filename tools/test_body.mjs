@@ -63,7 +63,7 @@ ok('向上跨屏松手后在新地面坐下', b.mode === 'sit' && b.F.y === 794 
 b = mk(); b.grab(700, 830); b.drag(700, 910); b.dragBounds(0, 1400, 1700); run(b, .4);
 ok('向下跨屏拎起', b.mode === 'held' && Math.abs(b.H.y - 910) < 1 && b.F.y < 1600);
 // WebKit 和 GTK 可能相差一帧。匀速拖动时，视口不能突然比桌宠移动得更远。
-const pan = new Viewport([[[0, 0, 2800, 1800], [0, 0, 2800, 1800]]]);
+const pan = new Viewport([[[0, 0, 2800, 1800], [0, 0, 2800, 1800]]], true);
 b = mk(); b.grab(700, 830);
 let maxStep = 0, visible = true;
 for (let i = 0; i <= 600; i++) {
@@ -77,4 +77,36 @@ for (let i = 0; i <= 600; i++) {
     pan.top <= b.F.y - b.dim.sitH && b.F.y < pan.top + 900;
 }
 ok('长距离往返拖动保持可见，视口不跳变', visible && maxStep <= 5, '最大平移 ' + maxStep);
+// 主屏在右下方，左上屏有顶部任务栏，右上屏有左侧任务栏。
+const layout = [
+  [[960, 720, 1080, 800], [960, 720, 1080, 760]],
+  [[0, 0, 960, 720], [0, 20, 960, 700]],
+  [[960, 0, 1080, 720], [1000, 0, 1040, 720]],
+];
+for (const moving of [false, true]) {
+  const desktop = new Viewport(layout, moving);
+  const ground = moving ? 754 : 760;
+
+  b = mk(); b.setWorld(1080, desktop.floor());
+  ok('工作区落点与视口模式匹配', b.floor === ground && desktop.local(970, 730).x === 10);
+  for (const [x, y, index, floor] of [[480, 350, 1, 694], [1540, 300, 2, 714], [1450, 1100, 0, ground]]) {
+    b.grab(b.F.x, b.F.y - 70);
+    const pointer = desktop.local(x, y);
+    b.drag(pointer.x, pointer.y);
+    desktop.drag(b, { x, y }); run(b, 1);
+    const before = b.H.x + desktop.offsetX;
+    const selected = desktop.drop(b, pointer, { x, y });
+    const dx = Math.abs(b.H.x + desktop.offsetX - before);
+    b.release(); run(b, 3);
+    desktop.update(b.landing);
+    ok((moving ? '移动' : '固定') + '视口往返跨屏 ' + index + '，原点和任务栏正确', selected === index && dx < .01 &&
+      b.mode === 'sit' && b.F.y === floor && desktop.local(x, y).x === pointer.x);
+  }
+  desktop.follow(b, false, moving ? 1080 : 2040, moving ? 800 : 1520);
+  ok('视口平移与模式匹配', moving ? desktop.viewX > 0 : desktop.viewX === 0 && desktop.viewY === 0);
+}
+const desktop = new Viewport(layout);
+const event = { isTrusted: true, screenX: -30, screenY: 40, clientX: 930, clientY: 50 };
+ok('移动视口使用屏幕坐标，固定视口使用窗口坐标', pan.point(event).x === -30 && desktop.point(event).x === 930);
+ok('合成事件使用窗口坐标', pan.point({ ...event, isTrusted: false }).x === 930);
 process.exit(bad ? 1 : 0);

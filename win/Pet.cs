@@ -156,6 +156,8 @@ namespace HachiPet
         private Composition composition;
         private MouseWindow mouse;
         private double scale;
+        private string screenLayout;
+        private bool primaryOnly;
         private bool ready, wantPointer, sendingPointer, closing;
         private Point? lastPointer;
         private int exitCode;
@@ -255,6 +257,8 @@ namespace HachiPet
         private Pet(string path, SessionPaths selected)
         {
             shots = path;
+            // Existing screenshot tests use primary-work-area coordinates.
+            primaryOnly = shots != null;
             paths = selected;
             watch = paths.Isolated ? new AgentWatch((source, requestOnly) => null)
                 : new AgentWatch(HookInput.Open, new RequestMemory());
@@ -334,7 +338,8 @@ namespace HachiPet
                 };
                 web.WebMessageReceived += Receive;
                 web.NavigationCompleted += delegate { CheckBrowserAfterLayout(); };
-                web.Navigate(Page);
+                await web.AddScriptToExecuteOnDocumentCreatedAsync("window.petScreens=" + screenLayout + ";");
+                if (!closing) web.Navigate(Page);
             }
             catch (WebView2RuntimeNotFoundException) { Fail(Failure.Runtime); }
             catch (Exception ex) { Fail(Failure.Browser, ex); }
@@ -520,19 +525,33 @@ namespace HachiPet
         private void Arrange()
         {
             if (closing || mouse == null) return;
+            ApplyLayout(DisplayLayout.Capture(primaryOnly));
+        }
+
+        private void ApplyLayout(DisplayLayout layout)
+        {
+            // Mouse input and WebView2 both use pixels relative to the same window.
+            // A single scale prevents the grab point from shifting at a DPI boundary.
+            double dpi = layout.WorkAreas.Length > 1 ? Desktop.GetDpiForSystem() : Desktop.GetDpiForWindow(Handle);
+            double nextScale = dpi / 96.0;
+            string screens = json.Serialize(layout.Screens(nextScale));
+            bool changed = screens != screenLayout;
+            if (!changed && Bounds == layout.Bounds && scale == nextScale) return;
             previousBlock = null;
-            Bounds = Desktop.WorkArea();
-            scale = Desktop.GetDpiForWindow(Handle) / 96.0;
+            mouse.CancelDrag();
+            Bounds = layout.Bounds;
+            scale = nextScale;
             controller.RasterizationScale = scale;
-            // pet.js plants the feet six CSS pixels above the viewport bottom.
-            // Extend only the visual below a bottom taskbar's top edge. The HWND
-            // still clips the shadow, and input never extends past the work area.
             var viewport = ClientRectangle;
-            if (Bottom < Screen.PrimaryScreen.Bounds.Bottom)
+            // On one display the HWND clips the shadow below a bottom taskbar.
+            // On multiple displays the page computes the floor per work area.
+            if (layout.WorkAreas.Length == 1 && Bottom < Screen.PrimaryScreen.Bounds.Bottom)
                 viewport.Height = (int)Math.Round((Math.Floor(viewport.Height / scale) + 6) * scale);
             controller.Bounds = viewport;
             controller.NotifyParentWindowPositionChanged();
-            mouse.LayoutFor(Bounds, scale);
+            mouse.LayoutFor(layout, scale, changed);
+            screenLayout = screens;
+            if (changed && ready) web.ExecuteScriptAsync("PET.setScreens(" + screens + ")");
             lastPointer = null;
             CheckBrowserAfterLayout();
         }

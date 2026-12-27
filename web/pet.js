@@ -27,19 +27,21 @@ const brain = createSpeakingBrain(Brain, ui.bubble, ui.removeReports);
 sound.on = store.raw('muted') === '0';
 brain.grow = GROWS.includes(store.raw('grow')) ? store.raw('grow') : store.get('alone') ? 'none' : 'little';     // alone 是 0.2 的"不跟着变长"
 
-const view = new Viewport(window.petScreens);
-if (view.screens) document.body.style.overflow = 'visible';
+let view = new Viewport(window.petScreens, window.petMovingView);
 
 function build() {
+  document.body.style.overflow = view.screens ? 'visible' : '';
   const old = body, on = toy?.on, n = cfg.noodle, s = cfg.sit;
   W = view.area?.[2] ?? innerWidth; H = view.area?.[3] ?? innerHeight;
   sS = 150 * size / (s.foot - s.top); sN = sS * cfg.headRatio;                   // 两套图的头一样大
   body = new Body({ nat: (n.foot - n.pit) * sN, sitH: (s.foot - s.top) * sS, half: n.bodyW * sN / 2, head: (cfg.doll ? n.pit - n.top : n.pit) * sN, side: cfg.doll ? cfg.side * sS + 6 : n.headW * sN * .62, crown: cfg.doll ? 0 : (cfg.hang.pit - cfg.hang.top) * sN, doll: !!cfg.doll });
   brain.doll = !!cfg.doll; brain.mood = null; fx.clear(); fx.k = size;
-  if (old && Math.abs(old.F.x - old.wall()) > 24) body.F.x = old.F.x; else if (old) { body.w = W; body.F.x = body.wall(old.F.x / old.w * W); } body.setWorld(W, H - 6);   // 换分辨率后，靠墙的还靠墙
+  if (old && Math.abs(old.F.x - old.wall()) > 24) body.F.x = old.F.x;
+  else if (old) { body.w = W; body.F.x = body.wall(old.F.x / old.w * W); }
+  body.setWorld(W, view.screens ? view.floor() : H - 6);   // 换分辨率后，靠墙的还靠墙
   toy = new Toy(cfg.toy, 118 * size / (cfg.toy.foot - cfg.toy.ring)); if (on) toy.show(mouse.x, mouse.y);
 }
-if (!view.screens) addEventListener('resize', build);
+addEventListener('resize', () => { if (!view.screens) build(); });
 build();
 const paw = () => (cfg.reach.pit - cfg.reach.top) * sN;
 const state = () => post({ type: 'state', muted: !sound.on, follow: brain.grow !== 'none', grow: brain.grow, toy: toy.on, asleep: brain.asleep, skin: cfg.skin, size, acts: acts(), long: !cfg.doll });       // long：这套皮肤会不会变长
@@ -63,7 +65,7 @@ function report() {
   if (view.screens) document.body.style.transform = `translate(${-view.left}px,${-view.top}px)`;
   const r = rects().map(([x, y, w, h]) => [x + ox, y + oy, w, h].map(v => Math.round(v / 2) * 2));
   const msg = { type: 'hit', rects: r };
-  if (view.screens) msg.view = [view.viewX, view.viewY];
+  if (view.moving) msg.view = [view.viewX, view.viewY];
   const k = JSON.stringify(msg); if (k !== last) { last = k; post(msg); }
   const w = toy.on ? 16 : fx.soapy ? 33 : body.mode === 'grow' ? 100 : 0; if (w !== lastWant) { lastWant = w; post({ type: 'want', pointer: w > 0, every: w }); }
   // 干活时光标碰到长身子：变透明，不挡你看东西
@@ -73,16 +75,15 @@ function report() {
 
 // ---- 鼠标 ----
 // 原生鼠标坐标与 WebView 的平移解耦，避免异步绘制改变下一次拖拽输入。
-const point = e => view.screens && e.isTrusted ? { x: e.screenX, y: e.screenY } : { x: e.clientX, y: e.clientY };
 addEventListener('mousedown', e => {
-  const p = point(e), { x, y } = view.local(p.x, p.y);
+  const p = view.point(e), { x, y } = view.local(p.x, p.y);
   if (e.button || !hit(x, y)) return;
   sound.init(); touchT = 4; press = { x, y, moved: false, slept: brain.asleep, tall: !!body.grow && !body.grow.back }; brain.wake(true);
   if (!press.tall) body.grab(x, y);                             // 长着的时候：点一下是收起来，按住拖才是拎
   document.body.classList.add('grabbing'); wake();
 });
 addEventListener('mousemove', e => {
-  const p = point(e);
+  const p = view.point(e);
   mouse = view.local(p.x, p.y);
   const on = hit(mouse.x, mouse.y);
   document.body.classList.toggle('hover', on);
@@ -111,15 +112,15 @@ const up = e => {
   }
   // 按下时在工作才允许下拖收起。用松手时的总位移判断，上拎和横移仍是普通拖拽。
   if (press.tall) {
-    const p = point(e), { x, y } = view.local(p.x, p.y);
+    const p = view.point(e), { x, y } = view.local(p.x, p.y);
     const down = e.type === 'mouseup' && y - press.y > Math.max(5, Math.abs(x - press.x));
     if (!press.moved || down) brain.tuck();
   }
   if (view.screens && press.moved && body.pull) {
-    const index = view.drop(body, mouse, point(e));
+    const index = view.drop(body, mouse, view.point(e));
     if (index !== null) {
       [, , W, H] = view.area;
-      post({ type: 'screen', index });
+      if (view.moving) post({ type: 'screen', index });
     }
   }
   press = null; body.release(); document.body.classList.remove('grabbing'); wake();
@@ -128,7 +129,7 @@ addEventListener('mouseup', up);
 addEventListener('blur', e => { sound.cancelInteraction(); up(e); });
 addEventListener('contextmenu', e => {
   e.preventDefault();
-  const p = point(e), { x, y } = view.local(p.x, p.y);
+  const p = view.point(e), { x, y } = view.local(p.x, p.y);
   if (hit(x, y)) { state(); post({ type: 'menu' }); }
 });
 
@@ -208,14 +209,22 @@ function look() {
   if (body.mode === 'free') return 'noodle_free';
   return ratio() > 2 ? 'noodle_panic' : 'noodle_held';
 }
-function boxOf(...meshes) {
-  let left = Infinity, right = -Infinity;
+// 拖动和落地时允许画面跨屏，只分配覆盖当前网格的画布。
+function boxOf(span, ...meshes) {
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
   for (const mesh of meshes) for (const row of mesh) {
     const a = row[0][0], b = row[row.length - 1][0];
     left = Math.min(left, a, b); right = Math.max(right, a, b);
+    if (span) for (const p of row) {
+      top = Math.min(top, p[1]); bottom = Math.max(bottom, p[1]);
+    }
   }
-  return [Math.max(view.left, Math.floor(left / 64) * 64),
-    Math.min(view.left + innerWidth, Math.ceil(right / 64) * 64)];
+  const x0 = Math.max(span ? view.left : 0, Math.floor(left / 64) * 64);
+  const x1 = Math.min(span ? innerWidth + view.left : W, Math.ceil(right / 64) * 64);
+  if (!span) return [x0, x1];
+  const y0 = Math.max(view.top, Math.floor(top / 128) * 128);
+  const y1 = Math.min(innerHeight + view.top, Math.ceil(bottom / 128) * 128);
+  return [x0, x1, y0, y1];
 }
 function draw() {
   if (view.screens) view.follow(body, toy.on || body.grow || body.act || skit, innerWidth, innerHeight);
@@ -225,9 +234,10 @@ function draw() {
   const mesh = dance ? dance.map(l => l[0]) : sit ? [seat] : cfg.doll ? [dollMesh(body, l === 'reach' ? cfg.reach : cfg.noodle, sN)] : noodleMesh(body, l === 'hang' ? cfg.hang : l === 'noodle_reach' ? cfg.reach : cfg.noodle, sN, cfg.fur), sh = shadowRows(body, wide, dance ? skit.lift(sS) : 0);
   const zs = l === 'sit_sleep' ? zRows(body.F.x + cfg.sit.bodyW * sS * .3, body.F.y - (cfg.sleep.foot - cfg.sleep.top) * sS + 2, time) : [];
   const fs = skit?.on ? skit.bubbles(body, c.bodyW * sS, (c.foot - c.top) * sS) : [], ps = fx.on ? fx.rows() : []; if (skit?.snot && skit.on) ps.push(Fx.snot(...spot(l, cfg.spots.nose), skit.snot * size));
-  const [x0, x1] = boxOf(sh, ...mesh, ...dolls, ...zs.map(z => z[0]), ...fs.map(f => f[0]), ...ps.map(f => f[0])), tall = sit && !dolls.length ? Math.min(H, Math.ceil(cfg.sit.h * sS * (cfg.doll ? fx.lively || skit || !body.planted ? 3.4 : 2 : skit ? 2.2 : 1.6))) : H;   // 画布只盖住用得到的地方，省电
-  const span = view.screens && (body.pull || body.landing || !sit);
-  gl.begin(x0, span ? view.top : H - tall, Math.max(64, x1 - x0), span ? innerHeight : tall, devicePixelRatio || 1);
+  const span = view.screens && (body.pull || body.landing || body.mode === 'free' || (view.moving && !sit));
+  const [x0, x1, y0, y1] = boxOf(span, sh, ...mesh, ...dolls, ...zs.map(z => z[0]), ...fs.map(f => f[0]), ...ps.map(f => f[0]));
+  const tall = sit && !dolls.length ? Math.min(H, Math.ceil(cfg.sit.h * sS * (cfg.doll ? fx.lively || skit || !body.planted ? 3.4 : 2 : skit ? 2.2 : 1.6))) : H;   // 画布只盖住用得到的地方，省电
+  gl.begin(x0, span ? y0 : H - tall, Math.max(64, x1 - x0), span ? Math.max(64, y1 - y0) : tall, devicePixelRatio || 1);
   gl.mesh(shadow, sh); if (dance) for (const d of dance) gl.mesh(d[1], d[0], d[2]); else for (const m of mesh) gl.mesh((skit?.on ? skit.tex : cfg.tex)[l], m); for (const [q, a] of fs) gl.mesh(foam, q, a); for (const d of dolls) gl.mesh(cfg.tex.toy_fish, d); for (const [q, a] of ps) gl.mesh(glyphs, q, a); for (const [q, a] of zs) gl.mesh(zed, q, a);
 }
 let lastCrew = '', crewT = 0;
@@ -295,6 +305,15 @@ async function skin(v) {
 }
 
 window.PET = {
+  setScreens(screens) {
+    press = null;
+    document.body.classList.remove('grabbing');
+    document.body.style.transform = '';
+    view = new Viewport(screens, window.petMovingView);
+    mouse = { x: -999, y: -999 };
+    last = '';
+    build(); wake();
+  },
   get body() { return body; }, get toyNow() { return toy; }, get cfg() { return cfg; }, brain, sound,
   stopAgents(who) {
     brain.stopAgents(who);
@@ -303,7 +322,7 @@ window.PET = {
     wake();
   },
   agents(l) { brain.agents(l, Date.now() / 1000); }, pointer(x, y) { mouse = view.local(x, y); if (toy.on || (body.grow && see)) wake(); },
-  setSize(v) { size = v; store.set('size', v); build(); state(); wake(); }, home() { if (body.mode === 'sit') { body.halt(); body.F.x = body.wall(W); body.F.y = H - 6; } wake(); }, skin,
+  setSize(v) { size = v; store.set('size', v); build(); state(); wake(); }, home() { if (body.mode === 'sit') { body.halt(); body.F.x = body.wall(W); body.F.y = body.floor; } wake(); }, skin,
   toy(v) { if (v) { sound.init(); toy.show(mouse.x < 0 ? W / 2 : mouse.x, mouse.y < 0 ? H / 2 : mouse.y); brain.rest = 0; } else toy.on = false; state(); wake(); },
   mute(v) { sound.on = !v; store.set('muted', v); state(); }, 
   grow(v) { if (GROWS.includes(v)) { brain.grow = v; brain.fold = null; store.set('grow', v); state(); wake(); } }, follow(v) { this.grow(v ? 'little' : 'none'); },
