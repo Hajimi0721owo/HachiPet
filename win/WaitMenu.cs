@@ -89,12 +89,19 @@ namespace HachiPet
                 choices.Controls.Add(new Label
                 {
                     AutoSize = true, MaximumSize = new Size(360, 0), Margin = new Padding(3, 3, 3, 12),
-                    Text = "选「记住」后，每次打开只等你说「哈基米，陪我干活」。不记上次会话，再点菜单可关闭并忘记。首次需按复制指引接入。\n\n"
-                        + "钩子会在内存中处理可能含对话的输入，核对工具调用和回执，只传匿名状态与代号。"
-                        + "桌宠会参考键鼠空闲及 agy 进程，不读聊天日志。"
+                    Text = source == Source.Dsh
+                        ? "DeepSeek Harness 目前只支持「仅本次全部会话」。\n\n"
+                            + "DSH 的 host 插件只传匿名来源、开始时间与工作状态，不读聊天记录。"
+                        : "选「记住」后，每次打开只等你说「哈基米，陪我干活」。不记上次会话，再点菜单可关闭并忘记。首次需按复制指引接入。\n\n"
+                            + "钩子会在内存中处理可能含对话的输入，核对工具调用和回执，只传匿名状态与代号。"
+                            + "桌宠会参考键鼠空闲及 agy 进程，不读聊天日志。"
                 });
-                string[] labels = { "记住，只等我叫她", "仅本次等我叫她", "仅本次全部会话", "取消" };
-                DialogResult[] results = { DialogResult.Yes, DialogResult.OK, DialogResult.Retry, DialogResult.Cancel };
+                string[] labels = source == Source.Dsh
+                    ? new string[] { "仅本次全部会话", "取消" }
+                    : new string[] { "记住，只等我叫她", "仅本次等我叫她", "仅本次全部会话", "取消" };
+                DialogResult[] results = source == Source.Dsh
+                    ? new DialogResult[] { DialogResult.Retry, DialogResult.Cancel }
+                    : new DialogResult[] { DialogResult.Yes, DialogResult.OK, DialogResult.Retry, DialogResult.Cancel };
                 for (int index = 0; index < labels.Length; index++)
                 {
                     var button = new Button { Text = labels[index], AutoSize = true,
