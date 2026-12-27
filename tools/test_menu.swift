@@ -23,10 +23,10 @@ import AppKit
         }, guide: guide, approve: { _ in approved }, copy: { captured = $0; return true })
         let menu = controller.menu
         precondition(menu.title == "陪我等 AI" && menu.items.map(\.title) ==
-                     ["Codex", "Claude Code", "Antigravity", "", "复制接入指引", "全部停止"])
+                     ["Codex", "Claude Code", "Antigravity", "DeepSeek Harness", "", "复制接入指引", "全部停止"])
         func click(_ n: Int) { menu.performActionForItem(at: n) }
-        precondition(!menu.items[5].isEnabled && watch.empty)
-        click(4)
+        precondition(!menu.items[6].isEnabled && watch.empty)
+        click(5)
         precondition(captured == expected && !captured.isEmpty && watch.empty)
         click(0)
         precondition(watch.empty && changes.isEmpty)
@@ -35,17 +35,17 @@ import AppKit
         precondition(menu.items.prefix(3).allSatisfy { $0.state == .on })
         click(1)
         precondition(!watch.enabled(.claude) && watch.enabled(.ant) && watch.enabled(.codex))
-        precondition(menu.items[1].state == .off && menu.items[5].isEnabled)
-        click(5)
+        precondition(menu.items[1].state == .off && menu.items[6].isEnabled)
+        click(6)
         precondition(changes == ["on", "on", "on", "claude", "all"])
-        precondition(watch.empty && !menu.items[5].isEnabled)
+        precondition(watch.empty && !menu.items[6].isEnabled)
         precondition(menu.items.prefix(3).allSatisfy { $0.state == .off })
         approved = .remember
         click(0)
         approved = .once
         click(1)
         precondition(saved == [.codex] && menu.items[0].title.contains("关闭并忘记"))
-        precondition(!menu.items[1].title.contains("已记住") && menu.items[5].title == "全部停止并忘记")
+        precondition(!menu.items[1].title.contains("已记住") && menu.items[6].title == "全部停止并忘记")
         watch.shutdown()
         let next = AgentWatch(home: root, memory: memory)
         let restored = WaitMenu(watch: next, changed: { _ in }, guide: guide,
@@ -55,7 +55,7 @@ import AppKit
         restored.menu.performActionForItem(at: 0)
         precondition(next.empty && saved.isEmpty)
         restored.menu.performActionForItem(at: 2)
-        restored.menu.performActionForItem(at: 5)
+        restored.menu.performActionForItem(at: 6)
         precondition(next.empty && saved.isEmpty)
         writable = false
         precondition(!next.start(.codex, consent: .remember) && next.empty)
