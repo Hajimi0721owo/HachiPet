@@ -118,6 +118,12 @@ Codex、Claude Code 和 Antigravity 可分开授权，也能只开本次或明�
 
 </details>
 
+## 一起改进桌宠
+
+发现她哪里卡住了，或是想到了好玩的小动作？欢迎[开个 Issue](https://github.com/Hajimi0721owo/HachiPet/issues)。改错字、补玩法说明，提一个文档 PR 就好。
+
+如果已经写好了代码，欢迎按[双 PR 指南](CONTRIBUTING.md)分享。代码 PR 供我们参考，采纳后由我们独立实现和测试。另一份 PR 只记录你的贡献，我们核对后会合并，保留你的署名。
+
 ## 许可与署名
 
 | 内容 | 许可与范围 |
