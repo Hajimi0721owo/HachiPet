@@ -1,10 +1,10 @@
 # 外壳与本地页面
 
-Mac 用 WKWebView 加载 `pet://app/index.html`。Windows 把 `https://hachipet.example/` 映射到本地 web 文件夹，此域名仅作虚拟来源。两端限制主页面跳转和消息来源，页面内容安全策略限制脚本、图片和数据请求。没有 HTTP 服务、模型调用、账号登录或应用内更新器。这里描述的是本项目的代码行为，未对系统组件做网络抓包。
+Mac 用 WKWebView 加载 `pet://app/index.html`。Windows 把 `https://hachipet.example/` 映射到本地 web 文件夹，此域名仅作虚拟来源。Linux 用 WebKit2GTK 4.1 注册 `pet://` 并同样加载 `pet://app/index.html`；GNOME Wayland 下优先通过 XWayland（X11）运行，以便定位/置顶窗口并用 XShape 限制输入区域。各端限制主页面跳转和消息来源，页面内容安全策略限制脚本、图片和数据请求。没有 HTTP 服务、模型调用、账号登录或应用内更新器。这里描述的是本项目的代码行为，未对系统组件做网络抓包。
 
 ## 页面发给外壳
 
-Mac 用 `webkit.messageHandlers.pet`，Windows 用 `chrome.webview.postMessage`。坐标是工作区左上角起算的 CSS 像素。
+Mac 和 Linux 用 `webkit.messageHandlers.pet`，Windows 用 `chrome.webview.postMessage`。坐标是工作区左上角起算的 CSS 像素。
 
 | type | 字段与用途 |
 | --- | --- |
@@ -30,7 +30,7 @@ Mac 用 `webkit.messageHandlers.pet`，Windows 用 `chrome.webview.postMessage`�
 
 首次默认全关。用户可按来源授权本次接收，或选择记住按请求配对。记住后重启仅开待配对入口。前三家走 [Hooks 3 接入流程](GUIDE.md)；DSH 走 [`integrations/dsh`](integrations/dsh/README.md) 的 host 插件。原生端和脚本均不访问聊天记录，无文件监听、尾读或补读。桌宠端没有常驻辅助程序。菜单勾选只表示允许接收。运行时钩子不写配置，不向客户端注入上下文。
 
-- 每个来源有独立入口。Mac 在个人 Library/Caches 中使用仅本人可读写的 FIFO，Windows 在登录会话内使用命名内存映射和互斥量。关闭时丢弃队列和计时，重开更换盐值。其他同用户进程仍可能模拟事件。
+- 每个来源有独立入口。Mac 在个人 Library/Caches 中使用仅本人可读写的 FIFO，Windows 在登录会话内使用命名内存映射和互斥量，Linux 在 `$XDG_CACHE_HOME/hachipet`（默认 `~/.cache/hachipet`）使用仅本人可读写的 FIFO。关闭时丢弃队列和计时，重开更换盐值。其他同用户进程仍可能模拟事件。
 - 尝试打开入口之后才消费标准输入。最多读 1 MiB 加一字节，超限整条放弃。在内存中把会话和轮次按入口盐值映射为 32 位十六进制代号。145 字节定长消息包含动作、匿名代号、Unix 微秒、可选进程号和创建时间、会话代号、附加代号、操作码及换行。只有 Antigravity 新一轮会沿直接启动链核对 agy，进程退出可静默撤下，存活本身不能开工或续时。原生端向页面另发随机编号。
 - Codex 依赖 session_id 和 turn_id。Claude Code 依赖 session_id 和 prompt_id。主轮 UserPromptSubmit 开工，PreToolUse 和 PostToolUse 续时，Interrupt、StopFailure 和异常结束静默撤下。子代理不能开工或收工。两家仅接受带有效结束标志和非空最终响应的 Stop，不分析响应内容。Stop 表示响应结束，无法保证业务结果或其他钩子会不会要求继续。Claude 还需后台任务与会话定时任务列表明确为空，缺任一列表时宁可漏报。
 - Antigravity 用根对话编号。只在主轮 PreInvocation 且 invocationNum 为 0 时开工，后续调用、PostInvocation 和后台未完的正常 Stop 只续时。仅主轮 fullyIdle 为真、原因 NO_TOOL_CALL 且无错误才正常收工。子任务结束不结束主轮。没有独立轮次标识，快速重开、延迟乱序和重复投递可能漏报或归错轮，避免重复注册。
@@ -43,6 +43,6 @@ Mac 用 `webkit.messageHandlers.pet`，Windows 用 `chrome.webview.postMessage`�
 
 单独的结果命令用 ? 查询回执，最多等待 4 秒。Mac 创建私有临时回信 FIFO，Windows 用本地临时映射。回执查询结果只保留约一分钟，切换范围即清。原生端只在内存存放临时标签和控制状态，不向网页发送会话代号。范围变更撤回该来源原有计时、同批结束信号及排队提醒，再提交新快照。用户关闭接收会移除入口，旧回执和旧任务不能在新入口复用。接入程序可看到自己工具的输入输出，客户端自身可能留存，不能把本地筛选当作安全隔离。
 
-Mac 另用系统电源断言、相关进程路径和键鼠空闲时长做估计。Windows 用 GetLastInputInfo。日常交互需要鼠标位置及按键状态，Mac 从系统窗口列表取边界和层级。普通模式没有屏幕抓取、剪贴板读取或键盘内容钩子。自测只使用自己构造的输入，Windows 图形自测还会检查临时测试底板上的像素。
+Mac 另用系统电源断言、相关进程路径和键鼠空闲时长做估计。Windows 用 GetLastInputInfo，Linux 用 X11/XWayland 指针与按键状态并查询 GNOME Mutter IdleMonitor 的空闲时长；Linux 的 GNOME Wayland 路径会优先使用 XWayland。日常交互需要鼠标位置及按键状态，Mac 从系统窗口列表取边界和层级。普通模式没有屏幕抓取、剪贴板读取或键盘内容钩子。自测只使用自己构造的输入，Windows 图形自测还会检查临时测试底板上的像素。
 
 Web 本地存储使用 skin、size、muted、grow、best，并兼容旧键 alone。没有保存观察同意状态。Mac 的选屏信息另存于偏好键 screen。

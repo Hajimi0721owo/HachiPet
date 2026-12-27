@@ -4,7 +4,7 @@ This folder is a small DeepSeek Harness host bundle. It feeds HachiPet's
 fourth Hooks 3 source, `dsh`, from DSH's committed `session/event` feed.
 
 It was built and tested on Windows against DSH 0.3.0-rc.4 and HachiPet v0.4.0
-(the `feat/dsh-integration` branch). macOS is untested.
+(the `feat/dsh-integration` branch). macOS and Linux are untested.
 
 ## Use
 
@@ -51,8 +51,8 @@ bound if the permission is narrowed later.
 
 ## Current limits
 
-- Only Windows was run in the real DSH client. The macOS `Source.dsh` case is a
-  static counterpart.
+- Only Windows was run in the real DSH client. The macOS and Linux `Source.dsh`
+  paths are static counterparts in this branch.
 - `hookScript` and `python` can be overridden in the bundle config; empty
   values use the repo's `tools/hachipet_hook.py` and `python`/`python3`.
   A Python override should be `python`/`python3` or a real interpreter path as

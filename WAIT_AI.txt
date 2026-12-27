@@ -1,4 +1,4 @@
-请帮我在选定的可信本地项目接入哈基米桌宠 Hooks 3。先确认我指定了项目和来源（Codex、Claude Code、Antigravity，可多选；DeepSeek Harness 见下），只用我提供的同版目录。Mac 看应用内 Contents/Resources，Windows 看 HachiPet.exe 旁边，源码看根目录。先读 GUIDE.md、PAIRING.md。不要另装桌宠、下载旧脚本、读聊天或改全局配置。
+请帮我在选定的可信本地项目接入哈基米桌宠 Hooks 3。先确认我指定了项目和来源（Codex、Claude Code、Antigravity，可多选；DeepSeek Harness 见下），只用我提供的同版目录。Mac 看应用内 Contents/Resources，Windows 看 HachiPet.exe 旁边，Linux 看 build/linux/HachiPet，源码看根目录。先读 GUIDE.md、PAIRING.md。不要另装桌宠、下载旧脚本、读聊天或改全局配置。
 
 若来源包含 DeepSeek Harness（DSH）：不要为它运行 setup.py、创建项目钩子或改项目文件；在 DSH 的插件管理器安装本仓库的 integrations/dsh 本地 bundle，插件会注册 hachipet-dsh 运行时技能，详见 integrations/dsh/README.md。其余来源仍按下面的流程。
 

@@ -38,7 +38,7 @@ git ls-files -- .codex/hooks.json .claude/settings.local.json .agents/hooks.json
 
 ## 给部署者的操作
 
-在同版源码根目录、Mac 应用内 `Contents/Resources` 或 Windows 的 exe 目录运行。四个部署文件 `setup.py`、`hook_config.py`、`hachipet_hook.py`、`skill-template.md` 都在 tools 下。用可信 Python 3.9+，Windows 把 `python3` 换成 `python`。示例只接 Codex，也可选 `claude`、`ant` 或空格分隔的组合。将占位换成实际值。备份放在项目之外、仅本人可读的现有父目录下，取新目录名。避开链接、联接点和网络盘。
+在同版源码根目录、Mac 应用内 `Contents/Resources`、Windows 的 exe 目录或 Linux 构建目录运行。四个部署文件 `setup.py`、`hook_config.py`、`hachipet_hook.py`、`skill-template.md` 都在 tools 下。用可信 Python 3.9+，Windows 把 `python3` 换成 `python`。示例只接 Codex，也可选 `claude`、`ant` 或空格分隔的组合。将占位换成实际值。备份放在项目之外、仅本人可读的现有父目录下，取新目录名。避开链接、联接点和网络盘。
 
 ```sh
 python3 -I -S -B tools/setup.py --project "<项目根>" codex
@@ -61,7 +61,7 @@ Codex 和 Antigravity 可能看见彼此的项目技能，只用本客户端对�
 
 ### DeepSeek Harness（DSH）
 
-DSH 是宿主插件接口，不需要项目钩子、项目技能或 `setup.py`。先在 DSH 的插件管理器安装本仓库的 `integrations/dsh` 本地 bundle，它会插入 `hachipet-dsh` host 插件并注册同名运行时技能，配对命令由技能给出。已在 Windows + DSH 0.3.0-rc.4 上验证开关来源、配对和工作状态；macOS 上的 `Source.dsh` 还只有静态对应，未经真机验证。
+DSH 是宿主插件接口，不需要项目钩子、项目技能或 `setup.py`。先在 DSH 的插件管理器安装本仓库的 `integrations/dsh` 本地 bundle，它会插入 `hachipet-dsh` host 插件并注册同名运行时技能，配对命令由技能给出。已在 Windows + DSH 0.3.0-rc.4 上验证开关来源、配对和工作状态；macOS 上的 `Source.dsh` 还只有静态对应，未经真机验证；Linux 的 DSH 接入尚未在真机客户端上验收。
 
 Windows 上，`bind` / `status` / `unbind` 这些配对命令需要该 DSH 会话使用「完全权限」。在「工作区内修改」或只读沙箱下，hook 打不开 HachiPet 的命名共享内存，命令只输出 `unconfirmed`（连 `HACHI3-…` 回执都没有），不是会话已被其他会话占用。已绑定的会话之后把权限收窄不影响 host 插件送来的普通工作事件。
 
@@ -74,7 +74,7 @@ Windows 上，`bind` / `status` / `unbind` 这些配对命令需要该 DSH 会�
 
 ## 停用、迁移和卸载
 
-- **退出**关闭全部入口并清掉绑定和待报信，保留主动记住的来源。**取消勾选**或**全部停止并忘记**同时清除对应记忆。普通的「全部停止」也会清掉本次状态。隐藏、静音或不变长不代表停用。不影响真实任务。按需开关只记来源，Mac 在应用偏好，Windows 在当前用户 `Software\HachiPetCommunity\OnDemand3`。
+- **退出**关闭全部入口并清掉绑定和待报信，保留主动记住的来源。**取消勾选**或**全部停止并忘记**同时清除对应记忆。普通的「全部停止」也会清掉本次状态。隐藏、静音或不变长不代表停用。不影响真实任务。按需开关只记来源，Mac 在应用偏好，Windows 在当前用户 `Software\HachiPetCommunity\OnDemand3`，Linux 在 `~/.config/hachipet/preferences.json`。
 - **从旧版迁移**先停止并退出旧版，只留一份应用运行。v0.3.0 的日志观察已移除。旧 Ant 的 `antigravity.py`、Hooks 1、Hooks 2 及单会话原型与本版不通用。移除前备份并逐项确认归属，只移旧注册，保留其他设置和钩子。再按本版重新部署，旧信任、入口和绑定不自动沿用。
 - **彻底移除项目接入**先关闭并忘记。对每个项目，在上面三行命令中分别加 `--remove`，仍按预览、确认、应用、复核的顺序，用本次移除计划和另一处新备份。只移除精确匹配的自有项，不会删除其他设置，空父目录可能保留。重载后核对客户端，按需自行撤销相关信任。仅停桌宠时，客户端仍可能启动脚本。
 - **已接入 Hooks 3** 且使用同一套脚本和路径时，先运行上面的 `--check`。核对一致就不用重复注册，换桌宠后需重新选择要接收的来源并配对。独立体验版的偏好与普通版分开，同一来源的本地接收入口共用。切换前先退出另一份桌宠。

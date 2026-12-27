@@ -88,12 +88,41 @@ def windows_owner(pid=None, expected="agy.exe"):
     return 0, 0
 
 
+def linux_owner(pid=None, expected=b"agy"):
+    if pid is None:
+        pid = os.getppid()
+    for _ in range(3):
+        if pid <= 1:
+            break
+        try:
+            with open(f"/proc/{pid}/comm", "rb") as f:
+                comm = f.read(16).strip()
+            with open(f"/proc/{pid}/stat", "rb") as f:
+                raw = f.read()
+            if os.stat(f"/proc/{pid}").st_uid != os.getuid():
+                break
+            end = raw.rfind(b")")
+            fields = raw[end + 2:].split()
+            ppid = int(fields[1])
+            start = int(fields[19])
+        except (OSError, ValueError, IndexError):
+            break
+        if expected is None or comm == expected:
+            return pid, start
+        if comm not in (b"sh", b"bash", b"zsh"):
+            break
+        pid = ppid
+    return 0, 0
+
+
 def launcher():
     try:
         if sys.platform == "darwin":
             return mac_owner()
         if sys.platform == "win32":
             return windows_owner()
+        if sys.platform.startswith("linux"):
+            return linux_owner()
     except (OSError, AttributeError):
         pass
     return 0, 0
@@ -395,6 +424,13 @@ def mac_path(source):
     return os.path.join(home, "Library", "Caches", "local.hachipet.hooks3." + source)
 
 
+def linux_path(source):
+    from pwd import getpwuid
+    home = getpwuid(os.getuid()).pw_dir
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(home, ".cache")
+    return os.path.join(base, "hachipet", "local.hachipet.hooks3." + source)
+
+
 def write_fifo(path, build):
     flags = os.O_WRONLY | os.O_NONBLOCK | os.O_NOFOLLOW
     if not stat.S_ISFIFO(os.lstat(path).st_mode):
@@ -405,7 +441,11 @@ def write_fifo(path, build):
         if (not stat.S_ISFIFO(info.st_mode) or info.st_uid != os.getuid()
                 or info.st_mode & 0o077 or info.st_nlink != 1):
             return False
-        salt = f"{info.st_ino}:{info.st_birthtime}".encode()
+        birth = getattr(info, "st_birthtime", None)
+        if birth is None:
+            salt = f"{info.st_dev}:{info.st_ino}".encode()
+        else:
+            salt = f"{info.st_ino}:{birth}".encode()
         frame = build(hashlib.sha256(salt).digest())
         return bool(frame and len(frame) == FRAME and os.write(fd, frame) == FRAME)
     finally:
@@ -469,6 +509,8 @@ def dispatch(source, make):
         return write_fifo(mac_path(source), make)
     if sys.platform == "win32":
         return write_map(windows_name(source), make)
+    if sys.platform.startswith("linux"):
+        return write_fifo(linux_path(source), make)
     return False
 
 
@@ -479,9 +521,10 @@ def read_result(source, ticket):
     def ask(salt):
         return pack("?", tag(salt, b"receipt", ticket.encode()), time.time_ns() // 1000, ZERO, reply_id)
 
-    if sys.platform == "darwin":
+    if sys.platform == "darwin" or sys.platform.startswith("linux"):
         import select
-        path = mac_path(source) + ".answer." + reply_id
+        base = mac_path(source) if sys.platform == "darwin" else linux_path(source)
+        path = base + ".answer." + reply_id
         os.mkfifo(path, 0o600)
         created = os.lstat(path)
         fd = None

@@ -86,8 +86,9 @@ Codex、Claude Code、Antigravity 和 DeepSeek Harness（DSH）可分开授权�
 | :--- | :--- | :--- |
 | **Mac · Apple 芯片** | 将「哈基米桌宠.app」拷到应用程序目录后双击（无 Dock 图标，菜单栏出现猫图标或「喵」） | 目标 macOS 13+，源码构建见 [BUILD.md](BUILD.md#macos) |
 | **Windows · x64 预览** | 将整包解压到同一文件夹后双击 `HachiPet.exe`（托盘图标可能收在 `∧` 里） | 需 .NET 4.8 与 WebView2 Runtime，保留同目录 DLL 与 `web`，构建见 [BUILD.md](BUILD.md#windows-x64-预览) |
+| **Linux · 预览** | 运行 `build/linux/HachiPet/HachiPet`；没有托盘时再次运行或 `--show` / `--toggle` 叫回，`--quit` 退出 | 需 Python 3.10+、GTK 3 与 WebKit2GTK 4.1；GNOME Wayland 会优先跑 XWayland，构建见 [BUILD.md](BUILD.md#linux) |
 
-两端都需要可用的 WebGL 2。如系统拦截未签名应用，请核对来源或按 [构建说明](BUILD.md) 在本机自行编译，保留系统安全设置。
+各平台都需要可用的 WebGL 2。如系统拦截未签名应用，请核对来源或按 [构建说明](BUILD.md) 在本机自行编译，保留系统安全设置。
 
 <details>
 <summary><strong>v0.4.0 验证范围</strong>　Mac、Windows 和可选的 AI 接入</summary>
@@ -95,17 +96,18 @@ Codex、Claude Code、Antigravity 和 DeepSeek Harness（DSH）可分开授权�
 - **Mac**　已在 Apple 芯片上验证启动恢复、原生菜单、三套皮肤、舞蹈播放与打断。应用使用本地签名，未经 Apple 公证。
 - **Windows x64 预览**　在 Windows 11 真机上通过 62 项原生自测和 57 项补充交互检查。自动检查的 1,152 个透明区域采样点均未拦截点击。不同屏幕缩放和 WebView2 版本的表现可能有差异。感谢 [@shadiu114514 在 PR #1 中提供的反馈与验证](https://github.com/Hajimi0721owo/HachiPet/pull/1)。
 - **陪我等 AI**　使用真实接入脚本和模拟事件验证了三家工具的会话筛选、停用和过期处理。本版尚未逐一连接真实客户端验收。
+- **Linux 预览（本分支新增）**　在 Ubuntu 26.04 / GNOME 50.1 Wayland 上验证了 Python/GTK/WebKit2GTK 宿主、透明窗口、三套皮肤页面、右键菜单、X11 输入区域（只让宠物矩形接收鼠标）、显示/隐藏与退出、Hook FIFO 的合成事件。未在真实 Codex / Claude Code / Antigravity / DSH 客户端上逐家验收；GNOME Wayland 下优先通过 XWayland 运行，缺少 XWayland 时窗口定位与点击穿透取决于合成器。
 
 </details>
 
 <details>
 <summary><strong>隐私与数据细节</strong>　平时读什么、同意观察后读什么</summary>
 
-- **平时**　使用光标位置、鼠标按键状态和屏幕工作区判断点击范围。Mac 另读取窗口边界与层级以避开全屏。Windows 会检查空白处命中的窗口，普通版不写入鼠标穿透日志。不录屏、不录音、不记录键盘内容。
+- **平时**　使用光标位置、鼠标按键状态和屏幕工作区判断点击范围。Mac 另读取窗口边界与层级以避开全屏。Windows 会检查空白处命中的窗口，普通版不写入鼠标穿透日志。Linux 用 X11/XWayland 的指针与按键状态，并把输入区域限制在宠物矩形；GNOME Wayland 下运行在 XWayland。不录屏、不录音、不记录键盘内容。
 - **Windows 测试**　手动测试和图形自测都使用独立临时目录与 InPrivate，退出时尽力清理。异常中止可能留下临时数据。图形自测会保留指定的本地截图和检查结果，详见[自测说明](BUILD.md#自测)。
 - **陪我等 AI**　桌宠不扫描会话目录，也不补读历史。已配置的钩子由客户端启动，标准输入可能含提示词、路径和工具输出。未开启相应接收时，脚本在读输入前退出。开启时只在内存中提取状态和匿名代号，配对还会核对专用命令和随机回执。Antigravity 还会在识别出直接调用的 agy 时核对它是否退出。桌宠另看键鼠空闲时长，Mac 还用系统电源断言估计视频播放。
 - **DSH 插件**　`integrations/dsh` 的 host 插件在本地订阅 DSH 的 `session/event`，与钩子脚本之间用标准输入；普通事件只带会话、轮次、事件名和结束原因。配对时只为严格命中配对命令形式的 shell 调用附带调用号、命令、cwd，结果只转发 `HACHI3-<32 hex>` 回执；不写日志或传给页面，子代理跳过。
-- **本地处理**　页面只收到临时编号、工具名、开始时间、工作状态和正常收工时间。桌宠不保存或上传会话，不改 AI 配置。按请求授权只记来源开关。部署工具经确认才写项目。停用接收后钩子仍可能被客户端调用，要彻底移除请看[部署指南](GUIDE.md)。事件边界见[桥接说明](BRIDGE.md)。
+- **本地处理**　页面只收到临时编号、工具名、开始时间、工作状态和正常收工时间。桌宠不保存或上传会话，不改 AI 配置。按请求授权只记来源开关。部署工具经确认才写项目。Linux 的 Hook FIFO 位于 `$XDG_CACHE_HOME/hachipet`（默认 `~/.cache/hachipet`），按需授权位于 `~/.config/hachipet/preferences.json`。停用接收后钩子仍可能被客户端调用，要彻底移除请看[部署指南](GUIDE.md)。事件边界见[桥接说明](BRIDGE.md)。
 
 </details>
 
@@ -118,6 +120,7 @@ Codex、Claude Code、Antigravity 和 DeepSeek Harness（DSH）可分开授权�
 | :--- | :--- |
 | **Mac** | 访达 `⇧⌘G` 前往 `~/Library/WebKit/` 与 `~/Library/Caches/`，只移走 `local.hachipet.community.skins`；独立体验版对应 `local.hachipet.community.trial040.skins`。屏幕选择和按需授权另存于 `~/Library/Preferences/` 同名 `.plist` |
 | **Windows** | 资源管理器前往 `%LOCALAPPDATA%\HachiPetCommunity`，移走其中的 `profile`（三套皮肤共用）。按需授权另存于当前用户注册表，优先从菜单忘记 |
+| **Linux** | 退出后移走 `~/.local/share/hachipet`（网页存储）与 `~/.cache/hachipet`（WebKit 缓存和 Hook FIFO）；按需授权在 `~/.config/hachipet/preferences.json` |
 
 </details>
 
