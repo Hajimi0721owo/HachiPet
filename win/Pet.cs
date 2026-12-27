@@ -60,6 +60,9 @@ namespace HachiPet
         [DllImport("user32.dll")]
         private static extern bool GetLastInputInfo(ref LastInput info);
 
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
         private void UpdateIdle()
         {
             if (watch.Empty || closing) return;
@@ -486,7 +489,14 @@ namespace HachiPet
                     RefreshPointer();
                     break;
                 case "menu":
-                    if (ready && shots == null) BeginInvoke((Action)(() => menu.Show(Cursor.Position)));
+                    if (ready && shots == null) BeginInvoke((Action)(() =>
+                    {
+                        // A ContextMenuStrip shown from this WS_EX_NOACTIVATE window
+                        // never gets foreground activation; without it a click in
+                        // another window cannot dismiss the menu.
+                        SetForegroundWindow(menu.Handle);
+                        menu.Show(Cursor.Position);
+                    }));
                     break;
                 case "ready":
                     if (ready) break;
