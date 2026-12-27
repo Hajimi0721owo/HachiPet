@@ -258,10 +258,25 @@ class App:
             icon = WEB / "art" / "anime" / "sit.png"
             self.status = Gtk.StatusIcon.new_from_file(str(icon))
             self.status.set_tooltip_text(APP_NAME)
-            self.status.connect("activate", lambda *_a: self.toggle_visibility())
+            self.status.connect("activate", self._on_status_activate)
             self.status.connect("popup-menu", lambda *_a: self.show_menu())
         except Exception:
             self.status = None
+
+    def _on_status_activate(self, *_args) -> None:
+        if self.window is None:
+            return
+        if not self.window.get_visible():
+            self.show_window()
+        else:
+            self.show_menu()
+
+    def show_window(self) -> None:
+        if self.window is None:
+            return
+        self.window.show_all()
+        self.window.set_keep_above(True)
+        self._apply_shape()
 
     # -------------------------------------------------------------------- web
     def _scheme(self, request, *_args) -> None:
@@ -401,15 +416,20 @@ class App:
             gdk_win = self.window.get_window()
             if gdk_win is None:
                 return
+            # Hit rectangles arrive in page CSS pixels. XWayland scales the
+            # X11 window (2x here) while the page viewport stays logical.
+            scale = max(1, int(self.window.get_scale_factor()))
+            rects = [(x * scale, y * scale, w * scale, h * scale)
+                     for x, y, w, h in self.rects]
             # Shape only the toplevel before the page has drawn.  Giving the
             # WebView's own GdkWindow an empty input shape makes WebKitGTK
             # 2.52 render black (and sometimes crash WebKitWebProcess); only
             # shape it once a real (non-empty) hit rectangle is known.
-            _xshape_set(gdk_win, self.rects)
-            if self.rects and self.view is not None:
+            _xshape_set(gdk_win, rects)
+            if rects and self.view is not None:
                 vw = self.view.get_window()
                 if vw is not None:
-                    _xshape_set(vw, self.rects)
+                    _xshape_set(vw, rects)
             if self.debug:
                 print("shape", len(self.rects), "rects", file=sys.stderr, flush=True)
         except Exception as exc:
@@ -752,8 +772,7 @@ class App:
         if self.window.get_visible():
             self.window.hide()
         else:
-            self.window.show_all()
-            self._apply_shape()
+            self.show_window()
         if self.window.get_visible():
             self._apply_shape()
 
@@ -789,8 +808,7 @@ class App:
                 if self.window and not self.window.get_visible():
                     self.toggle_visibility()
                 elif self.window:
-                    self.window.show_all()
-                    self._apply_shape()
+                    self.show_window()
             elif data == "toggle":
                 self.toggle_visibility()
             elif data == "quit":
