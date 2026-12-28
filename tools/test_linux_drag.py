@@ -106,6 +106,7 @@ def exercise(scale):
         button(False)
         until(lambda: host.wa == (1200, 0, 1200, 800) and 1238 <= head()[0] <= 1300)
         # 菜单定位需要扣除 WebView 在透明窗口中的偏移。
+        wait(1500)  # 等落地动画结束、视口停止移动后再检查菜单位置。
         host._test_contextmenu()
         until(lambda: host.menu_open)
         anchored, rect = host.menu_popover.get_pointing_to()
@@ -113,6 +114,7 @@ def exercise(scale):
         assert anchored and (rect.x + vx, rect.y + vy) == (1201, y)
         menu = host.menu_popover
         model = menu.get_menu_model()
+        wait(250)  # 等 GTK 弹出动画结束后再关闭菜单。
         host._dismiss_menu()
         until(lambda: not host.menu_open)
         until(lambda: menu.get_parent() is None)

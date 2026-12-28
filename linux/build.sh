@@ -8,7 +8,8 @@ if [ -e "$app" ] || [ -L "$app" ]; then
     echo "Output already exists. Move the previous build before rebuilding: $app" >&2
     exit 1
 fi
-python3 - <<'PY'
+. ./linux/python.sh
+"$python" - <<'PY'
 try:
     import gi
     gi.require_version("Gtk", "4.0")
@@ -18,7 +19,7 @@ try:
 except Exception as exc:
     raise SystemExit("缺少 GTK4/WebKitGTK 6.0 Python 绑定：sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-webkit-6.0（%s）" % exc)
 PY
-python3 - <<'PY'
+NO_AT_BRIDGE=1 "$python" - <<'PY'
 try:
     import gi
     gi.require_version("Gtk", "3.0")
@@ -27,12 +28,15 @@ except Exception as exc:
     raise SystemExit("托盘小进程需要 GTK3 绑定：sudo apt install python3-gi gir1.2-gtk-3.0（%s）" % exc)
 PY
 mkdir -p "$out"
-python3 tools/stage.py "$app/web"
+"$python" tools/stage.py "$app/web"
 cp linux/hachipet.py linux/agents.py linux/tray.py "$app/"
+cp linux/python.sh "$app/"
 cat > "$app/HachiPet" <<'EOF'
 #!/bin/sh
+set -eu
 DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-exec python3 "$DIR/hachipet.py" "$@"
+. "$DIR/python.sh"
+exec "$python" "$DIR/hachipet.py" "$@"
 EOF
 chmod +x "$app/HachiPet"
 echo "$app/HachiPet"
