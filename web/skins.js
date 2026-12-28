@@ -14,6 +14,35 @@ export const SKIN_META = {
 };
 const image = (skin, n) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(`缺图 ${skin}/${n}`)); i.src = `art/${skin}/${n}.png`; });
 
+// 与各角色语音逐字对应的气泡文案（避免气泡和说出来的话不一致）
+const VOICE_BUBBLES = {
+  voice: {
+    visit_a: ['喵呜！本喵来串门啦！', '今天也一起玩吧喵！'],
+    win_a: ['哈哈，本喵抢到啦！', '手速最快了喵！'],
+    lose_a: ['呜喵，竟然被抢先了！', '快分本喵一口嘛！'],
+    cuddle_a: ['过来贴贴嘛~', '有你陪着本喵好开心呀喵！'],
+    laser_a: ['咦？小红点跑哪去了？', '本喵明明按住它了喵！'],
+    laser_paw_a: ['哈哈，抓住红点啦！', '诶？爪子底下怎么是空的喵？'],
+  },
+  'voice/gpt': {
+    visit_a: ['呀，本龙来串门啦！', '今天也一起玩吧~'],
+    win_a: ['哼哼，是我抢到啦！', '本龙手速最快哦~'],
+    lose_a: ['唔，竟然被抢先了！', '哼，下一次一定归本龙！'],
+    cuddle_a: ['过来贴贴嘛~', '有你陪着，本龙今天超级开心哦！'],
+    laser_a: ['咦？红点跑哪去了？', '本龙明明刚才按住它了呀！'],
+    laser_paw_a: ['呼呼，抓到红点啦！', '咦？本龙爪子底下怎么是空的呀？'],
+  },
+  'voice/fish': {
+    visit_a: ['锵锵！大肥鱼来串门啦！', '快抛零食给我嘛！'],
+    win_a: ['耶！大肥鱼抢到啦！', '这口归本鱼咯！'],
+    lose_a: ['呜哇，慢了一步！', '快分本鱼一口嘛！'],
+    cuddle_a: ['嘿嘿，贴贴蹭蹭！', '大家一起待着最好啦！'],
+    laser_a: ['诶？小红点怎么不见啦？', '本鱼还没抓到呢！'],
+    laser_paw_a: ['耶，按住小红点啦！', '诶？手心怎么空空的呀？'],
+  },
+};
+export const voiceLine = (meta, key) => (VOICE_BUBBLES[meta?.voiceDir || 'voice'] ?? VOICE_BUBBLES.voice)[key];
+
 // 全部加载好再一起换上，中途不会露出半套；cfg.tex 是贴图表
 export async function loadSkin(gl, skin) {
   if (!SKINS.includes(skin)) skin = SKINS[0];

@@ -5,7 +5,7 @@ import { Toy, Snack, Laser, laserCanvas, chaseLaser } from './toy.js';
 import { sound, createSpeakingBrain } from './sound.js';
 import { ui } from './ui.js';
 import { noodleMesh, sitRows, shadowRows, shadowCanvas, zCanvas, zRows } from './draw.js';
-import { SKINS, loadSkin, dropSkin, loadPics } from './skins.js';
+import { SKINS, loadSkin, dropSkin, loadPics, voiceLine } from './skins.js';
 import { SKITS, Skit, foamCanvas } from './skits.js';
 import { LONG_ACTS } from './acts.js';
 import { openDance } from './dance.js';
@@ -259,7 +259,8 @@ function stepSnack(dt) {
     if (body.mode === 'sit' && body.planted) body.poke();
     fx.mark('angry', 48, 18, 1.5, 16);
     if (cfg.doll) doll.feel('pout', 2.0);
-    ui.bubble('竟然被抢走了！', `哼，下次一定归${mainSelf}！`, 2.4);
+    const [lBig, lSmall] = voiceLine(cfg.meta, 'lose_a');
+    ui.bubble(lBig, lSmall, 2.8);
     if (cfg.meta?.voice !== false) sound.sayFrom(cfg.meta?.voiceDir, cfg.meta?.voiceExtra, 'lose_a', { fallback: ['pout_a', 'poke_a'], gap: 2, queue: true });
     return;
   }
@@ -269,19 +270,20 @@ function stepSnack(dt) {
   const isNew = snackStreak > snackBest;
   if (isNew) { snackBest = snackStreak; store.set('snackBest', snackBest); }
   happy = 2; touchT = 12; sound.pop();
+  const [wBig, wSmall] = voiceLine(cfg.meta, 'win_a');
   const sub = buddy
-    ? `抢食 ${mainName} ${snackWinsMain} : ${snackWinsBuddy} ${buddy.name}`
+    ? `${wSmall} · 抢食 ${mainName} ${snackWinsMain} : ${snackWinsBuddy} ${buddy.name}`
     : `连接 ${snackStreak} 次${isNew && snackStreak > 1 ? ' · 新纪录！' : ''}`;
   if (air) {
     fx.confetti(body.F.x, headTop(), 22); fx.pow(cx, cy, 10, 'star', 165);
-    ui.bubble(buddy ? '空接抢先成功！✨' : '空接成功！✨', sub, 2.6);
+    ui.bubble(buddy ? `${wBig} ✨` : '空接成功！✨', sub, 2.8);
   } else {
     fx.hearts(4); fx.pow(cx, cy, 8, 'spark', 125);
-    ui.bubble(buddy ? '抢先接住啦！' : '接住啦！', sub, 2.3);
+    ui.bubble(buddy ? wBig : '接住啦！', sub, 2.6);
   }
   if (buddy) {
     if (cfg.meta?.voice !== false) sound.sayFrom(cfg.meta?.voiceDir, cfg.meta?.voiceExtra, 'win_a', { fallback: 'hug_a', gap: 2, force: true });
-    buddy.onLostSnack(mainName);
+    buddy.onLostSnack();
   }
   if (cfg.skits?.eat) { snackEatPending = true; snackEatAt = .45; }
   else { brain.hug = 4; if (!buddy) sound.say('hug_a', { force: true }); }
@@ -333,7 +335,8 @@ function setLaser(v) {
     fx.mark('ask', 46, -2, 1.8, 18);
     if (cfg.doll) doll.feel('startle', 1.4);
     sound.blip(520, 320, .09, .08);
-    ui.bubble('红点跑哪去了？！', `明明刚才还在${cfg.meta?.self || '本喵'}爪子底下……`, 2.8);
+    const [big, small] = voiceLine(cfg.meta, 'laser_a');
+    ui.bubble(big, small, 3.0);
     if (cfg.meta?.voice !== false) sound.sayFrom(cfg.meta?.voiceDir, cfg.meta?.voiceExtra, 'laser_a', { fallback: ['poke_a', 'wake_a'], gap: 2, force: true });
     buddy?.onLaserOff();
     state(); wake();
@@ -363,7 +366,8 @@ function sim(dt) {
         onSkid: () => sound.blip(700, 380, .06, .06, 'triangle'),
         onPawHit: () => sound.pop(),
         onEmptyPaw: () => {
-          ui.bubble('抓住红点啦……诶？', '爪子底下怎么空的？！', 2.4);
+          const [big, small] = voiceLine(cfg.meta, 'laser_paw_a');
+          ui.bubble(big, small, 2.8);
           if (cfg.meta?.voice !== false) sound.sayFrom(cfg.meta?.voiceDir, cfg.meta?.voiceExtra, 'laser_paw_a', { fallback: 'laser_a', gap: 4 });
         },
       });

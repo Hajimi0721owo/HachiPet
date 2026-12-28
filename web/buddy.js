@@ -3,7 +3,7 @@ import { Body } from './body.js';
 import { Doll, dollMesh } from './doll.js';
 import { Fx } from './fx.js';
 import { noodleMesh, sitRows, shadowRows, zRows } from './draw.js';
-import { loadPics, dropSkin } from './skins.js';
+import { loadPics, dropSkin, voiceLine } from './skins.js';
 import { SKITS, Skit } from './skits.js';
 import { openDance } from './dance.js';
 import { sound } from './sound.js';
@@ -15,28 +15,6 @@ const inside = (x, y, r) => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r
 const pick = l => l[Math.random() * l.length | 0];
 
 const buddyUi = { bubble: (big, small, secs) => ui.bubble2(big, small, secs) };
-
-function pairLines(mainMeta, buddyMeta) {
-  const mSelf = mainMeta?.self || '本喵', bSelf = buddyMeta?.self || '本喵';
-  const mName = mainMeta?.name || '搭档', bName = buddyMeta?.name || '搭档';
-  if (mSelf === '本龙' && bSelf === '本鱼') return pick([
-    [['大肥鱼别光顾着吃~', '陪本龙待一会儿嘛'], ['那分本鱼半颗溏心蛋！', '贴贴~']],
-    [['摸摸大肥鱼~', '软乎乎的'], ['唔呼呼，龙娘最好啦！', '蹭蹭~']],
-    [['今天辛苦啦~', '我们俩一起陪着'], ['本鱼负责加油干饭！', '贴贴~']],
-  ]);
-  if (mSelf === '本鱼' && bSelf === '本龙') return pick([
-    [['龙娘贴贴~', '白米饭分你一半！'], ['呵呵，那本龙就不客气啦', '贴贴~']],
-    [['本鱼有点困啦~', '靠一下下'], ['乖，本龙陪你歇一会儿', '蹭蹭~']],
-  ]);
-  if (mSelf === '本龙' && bSelf === '本龙') return pick([
-    [['今天也是优雅的双龙组合', '贴贴~'], ['哼哼，默契满分！', '本龙认可你~']],
-    [['要不要一起抢溏心蛋？', '放马过来~'], ['本龙可不会手软哦', '嘿嘿~']],
-  ]);
-  return pick([
-    [[`${bName}贴贴~`, '一起玩呀'], ['蹭蹭！', `和${mName}待着真好`]],
-    [['今天也要元气满满！', '击掌~'], [`${bSelf}也是！`, '贴贴~']],
-  ]);
-}
 
 export class Buddy {
   constructor(gl, cfg, size, W, H, mainX) {
@@ -54,7 +32,8 @@ export class Buddy {
     // 登场小跳 + 气泡问候
     this.body.F.vy = -340; this.body.F.y = this.body.floor - 16; this.body.qv = 2.6;
     this.fx.hearts(3); this.fx.dust(this.body.F.x, this.body.floor, 6);
-    ui.bubble2(`${this.name}来串门啦！`, '抛零食可以跟她抢着接哦', 3.0);
+    const [vBig, vSmall] = voiceLine(cfg.meta, 'visit_a');
+    ui.bubble2(vBig, vSmall, 3.2);
     this.say('visit_a', { fallback: 'wake_a', gap: 2, force: true });
   }
 
@@ -228,30 +207,26 @@ export class Buddy {
     return true;
   }
 
-  onLostSnack(mainName) {
+  onLostSnack() {
     this.happy = 0; this.eatPending = false; this.touchT = 8;
     if (this.body.mode === 'sit' && this.body.planted) this.body.poke();
     this.fx.mark('angry', 48, 18, 1.5, 16);
     if (this.cfg.doll) this.doll.feel('pout', 2.0);
-    const lines = [
-      ['哼，慢了一步！', `下次一定抢赢${mainName}！`],
-      ['可恶，被抢先了！', `分${this.self}一口嘛~`],
-      ['差一点就接到了！', `${this.self}不服气！`],
-    ];
-    const [big, small] = pick(lines);
-    ui.bubble2(big, small, 2.5);
+    const [big, small] = voiceLine(this.cfg.meta, 'lose_a');
+    ui.bubble2(big, small, 2.8);
     this.say('lose_a', { fallback: ['pout_a', 'poke_a'], gap: 2, queue: true });
   }
   onWonSnack(air, cx, cy, scoreText) {
     this.happy = 2.2; this.touchT = 12; sound.pop();
+    const [wBig, wSmall] = voiceLine(this.cfg.meta, 'win_a');
     if (air) {
       this.fx.confetti(this.body.F.x, this.headTop(), 22);
       this.fx.pow(cx, cy, 10, 'star', 165);
-      ui.bubble2(`${this.name}空接抢赢啦！✨`, scoreText, 2.8);
+      ui.bubble2(`${wBig} ✨`, `${wSmall} · ${scoreText}`, 3.0);
     } else {
       this.fx.hearts(4);
       this.fx.pow(cx, cy, 8, 'spark', 125);
-      ui.bubble2(`${this.name}抢到啦！`, scoreText, 2.5);
+      ui.bubble2(wBig, `${wSmall} · ${scoreText}`, 2.8);
     }
     this.say('win_a', { fallback: 'hug_a', gap: 2, force: true });
     if (this.cfg.skits?.eat) { this.eatPending = true; this.eatAt = .45; }
@@ -264,7 +239,8 @@ export class Buddy {
     if (this.body.mode === 'sit') { this.body.halt(); this.body.poke(); }
     this.fx.mark('ask', 46, -2, 1.8, 18);
     if (this.cfg.doll) this.doll.feel('startle', 1.4);
-    ui.bubble2('诶？小红点不见啦！', `${this.self}还没抓到呢！`, 2.8);
+    const [big, small] = voiceLine(this.cfg.meta, 'laser_a');
+    ui.bubble2(big, small, 3.0);
     this.say('laser_a', { fallback: ['poke_a', 'wake_a'], gap: 2, queue: true });
   }
 
@@ -345,7 +321,8 @@ export class Buddy {
         onSkid: () => sound.blip(640, 360, .055, .05, 'triangle'),
         onPawHit: () => sound.pop(),
         onEmptyPaw: () => {
-          ui.bubble2('按住啦！……诶？', `${this.self}手心怎么是空的？`, 2.4);
+          const [big, small] = voiceLine(this.cfg.meta, 'laser_paw_a');
+          ui.bubble2(big, small, 2.8);
           this.say('laser_paw_a', { fallback: 'laser_a', gap: 4, queue: true });
         },
       });
@@ -383,8 +360,9 @@ export class Buddy {
       if (this.socialT <= 0 && !mainBusy && mainBody.mode === 'sit' && mainBody.planted && dist < 165 * this.size) {
         this.socialT = 26 + Math.random() * 20;
         this.happy = 2.4; b.poke(); this.fx.hearts(3);
-        const [mLines, bLines] = pairLines(mainCfg.meta, this.cfg.meta);
-        ui.bubble2(bLines[0], bLines[1], 3.2);
+        const mLines = voiceLine(mainCfg.meta, 'cuddle_a');
+        const bLines = voiceLine(this.cfg.meta, 'cuddle_a');
+        ui.bubble2(bLines[0], bLines[1], 3.4);
         onCuddle?.(mLines);
         this.say('cuddle_a', { fallback: 'hug_a', gap: 4, queue: true });
       }
