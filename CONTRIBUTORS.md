@@ -4,3 +4,4 @@
 
 - [@shadiu114514](https://github.com/shadiu114514) · 参与修复并验证了 Windows 上的鼠标穿透问题 · [PR #1](https://github.com/Hajimi0721owo/HachiPet/pull/1)
 - [@Jestions-dev](https://github.com/Jestions-dev) · 修复 Windows 上桌宠右键菜单点击其他窗口后不关闭的问题 · [PR #8](https://github.com/Hajimi0721owo/HachiPet/pull/8)
+- [@yangtaowasd](https://github.com/yangtaowasd) · 提供 Windows 和 Linux 多显示器跨屏拖动方案及相关测试 · [PR #14](https://github.com/Hajimi0721owo/HachiPet/pull/14)
