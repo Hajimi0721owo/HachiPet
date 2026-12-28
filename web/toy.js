@@ -175,3 +175,140 @@ export class Snack {
     return [[[x - W / 2, y - H / 2, 0, 0], [x + W / 2, y - H / 2, 1, 0]], [[x - W / 2, y + H / 2, 0, 1], [x + W / 2, y + H / 2, 1, 1]]];
   }
 }
+
+// 红外激光红点贴图：亮白核心 + 霓虹红光晕，亮暗壁纸上都清楚
+export function laserCanvas() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+  r.addColorStop(0, 'rgba(255,255,255,1)');
+  r.addColorStop(.24, 'rgba(255,220,226,.98)');
+  r.addColorStop(.46, 'rgba(255,34,66,.92)');
+  r.addColorStop(.72, 'rgba(255,16,64,.36)');
+  r.addColorStop(1, 'rgba(255,0,48,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  return c;
+}
+
+// 红外激光笔：带荧光拖尾的红点，桌宠会冲刺、急刹漂移、高空扑跳追着跑
+export class Laser {
+  constructor() {
+    this.on = false; this.x = this.y = 0; this.t = 0; this.still = 0;
+    this.trail = [];
+  }
+  show(x, y) {
+    this.on = true; this.x = x; this.y = y; this.t = 0; this.still = 0;
+    this.trail = [{ x, y, age: 0 }];
+  }
+  off() { this.on = false; this.trail = []; }
+  move(x, y) {
+    if (!this.on) return;
+    const d = Math.hypot(x - this.x, y - this.y);
+    if (d > 1.5) this.still = 0;
+    // 快速甩动光标时在两点之间补插几个光点，拖尾更顺滑不断层
+    if (d > 10) {
+      const steps = Math.min(8, Math.ceil(d / 14));
+      for (let i = 1; i <= steps; i++) {
+        const k = i / steps;
+        this.trail.push({ x: this.x + (x - this.x) * k, y: this.y + (y - this.y) * k, age: (1 - k) * .018 });
+      }
+      if (this.trail.length > 26) this.trail.splice(0, this.trail.length - 26);
+    } else if (d > 1.5) {
+      this.trail.push({ x, y, age: 0 });
+      if (this.trail.length > 26) this.trail.shift();
+    }
+    this.x = x; this.y = y;
+  }
+  step(dt, x, y) {
+    if (!this.on) return;
+    this.t += dt;
+    if (Math.hypot(x - this.x, y - this.y) > 1.5) this.move(x, y);
+    else this.still += dt;
+    for (const p of this.trail) p.age += dt;
+    this.trail = this.trail.filter(p => p.age < .17);
+  }
+  rows(size = 1) {
+    if (!this.on) return [];
+    const out = [], q = (x, y, r, a) => [[[[x - r, y - r, 0, 0], [x + r, y - r, 1, 0]], [[x - r, y + r, 0, 1], [x + r, y + r, 1, 1]]], a];
+    for (const p of this.trail) {
+      const k = 1 - p.age / .17;
+      if (k <= .04) continue;
+      out.push(q(p.x, p.y, (4.5 + 8.5 * k) * size, .58 * k * k));
+    }
+    const pulse = 1 + Math.sin(this.t * 24) * .11;
+    out.push(q(this.x, this.y, 16 * size * pulse, .98));
+    out.push(q(this.x, this.y, 8 * size, 1));
+    return out;
+  }
+}
+
+// 让桌宠疯追激光红点：全速冲刺、急刹扬尘漂移、高空扑跳、贴地猛扑按红点
+export function chaseLaser(dt, body, fx, size, laser, st, { speed = 1, onSkid, onPounce, onPawHit, onEmptyPaw } = {}) {
+  if (!laser.on || body.mode !== 'sit' || body.pull) return false;
+  st.pounceCd = Math.max(0, (st.pounceCd ?? 0) - dt);
+  st.dustCd = Math.max(0, (st.dustCd ?? 0) - dt);
+  st.skidCd = Math.max(0, (st.skidCd ?? 0) - dt);
+  st.pawT = st.pawT ?? 0;
+  st.emptyCd = Math.max(0, (st.emptyCd ?? 0) - dt);
+
+  const dx = laser.x - body.F.x, up = body.floor - laser.y, adx = Math.abs(dx);
+  const maxV = 940 * speed;
+
+  if (!body.planted) {
+    body.F.vx += clamp(dx * 2.4, -380, 380) * dt;
+    return true;
+  }
+
+  // 1. 高空扑跳：红点悬在头顶上方时蹿起来扑抓
+  if (adx < 135 * size && up > body.dim.sitH * .72 && up < body.dim.sitH * 3.1 && st.pounceCd <= 0) {
+    const h = clamp(up, body.dim.sitH * .8, 250);
+    body.F.vy = -clamp(Math.sqrt(2 * 2600 * h), 540, 860);
+    body.F.vx = clamp(dx * 3.6, -460, 460);
+    body.F.y -= 1; body.qv += 3.6;
+    body.events.push('hop');
+    fx.dust(body.F.x, body.floor, 5);
+    st.pounceCd = .46 + Math.random() * .16;
+    st.pawT = 0;
+    onPounce?.();
+    return true;
+  }
+
+  // 2. 贴地猛扑按红点：停在脚下太久还会一脸疑惑发现手心是空的
+  if (adx < 46 * size && up <= body.dim.sitH * .78) {
+    if (Math.abs(body.F.vx) > 220 && st.pounceCd <= 0) {
+      body.F.vy = -270; body.F.vx *= .35; body.F.y -= 1; body.qv -= 3.5;
+      fx.pow(laser.x, laser.y, 7, 'spark', 105);
+      fx.dust(body.F.x, body.floor, 4);
+      st.pounceCd = .55; st.pawT = 0;
+      onPawHit?.();
+      return true;
+    }
+    body.F.vx *= Math.exp(-10 * dt);
+    st.pawT += dt;
+    if (st.pawT > .75 && st.emptyCd <= 0) {
+      st.pawT = 0; st.emptyCd = 4.5;
+      body.poke();
+      fx.mark('ask', 46, -2, 1.3, 17);
+      onEmptyPaw?.();
+    }
+    return true;
+  }
+
+  st.pawT = 0;
+  // 3. 满屏冲刺 + 急刹滑行漂移
+  const dir = Math.sign(dx);
+  if (dir && Math.sign(body.F.vx) === -dir && Math.abs(body.F.vx) > 230 && st.skidCd <= 0) {
+    fx.dust(body.F.x, body.floor, 5);
+    body.qv -= 2.2;
+    st.skidCd = .26;
+    onSkid?.();
+  }
+  const wantV = adx < 18 * size ? 0 : clamp(dx * (5.6 * speed), -maxV, maxV);
+  const accel = (dir && Math.sign(body.F.vx) === -dir) ? 13.5 : 8.5;
+  body.F.vx += (wantV - body.F.vx) * (1 - Math.exp(-accel * dt));
+  if (Math.abs(body.F.vx) > 280 && st.dustCd <= 0) {
+    fx.dust(body.F.x - Math.sign(body.F.vx) * 20 * size, body.floor, 2);
+    body.qv += (Math.random() < .5 ? 1.3 : -1.1);
+    st.dustCd = .16 + Math.random() * .07;
+  }
+  return true;
+}

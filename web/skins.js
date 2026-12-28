@@ -1,5 +1,5 @@
 const SKIT_VOICES = ['eat_a', 'bath_a', 'stretch_a', 'spin_a', 'doze_a', 'game_a', 'magic_a', 'blow_a'];
-const BUDDY_VOICES = ['visit_a', 'win_a', 'lose_a', 'cuddle_a'];
+const BUDDY_VOICES = ['visit_a', 'win_a', 'lose_a', 'cuddle_a', 'laser_a'];
 const FISH_VOICES = [...SKIT_VOICES, ...BUDDY_VOICES];
 const DOLL_VOICES = [...SKIT_VOICES, 'shy_a', 'pout_a', 'dizzy_a', 'hide_a', ...BUDDY_VOICES];
 export const SKINS = ['anime', 'tang', 'human', 'gpt', 'gpt_doll', 'gpt_human', 'fish'];   // 原版 / 糖猫 / 人形 / 龙娘 / 龙娘（人形） / 龙娘（礼服） / 大肥鱼

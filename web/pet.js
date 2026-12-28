@@ -1,7 +1,7 @@
 import { GL } from './gl.js';
 import { Body } from './body.js';
 import { Brain, METER, GROWS, clock } from './brain.js';
-import { Toy, Snack } from './toy.js';
+import { Toy, Snack, Laser, laserCanvas, chaseLaser } from './toy.js';
 import { sound, createSpeakingBrain } from './sound.js';
 import { ui } from './ui.js';
 import { noodleMesh, sitRows, shadowRows, shadowCanvas, zCanvas, zRows } from './draw.js';
@@ -16,13 +16,14 @@ import { Buddy } from './buddy.js';
 const host = window.webkit?.messageHandlers?.pet ?? window.chrome?.webview;     // macOS / Windows 外壳，见 BRIDGE.md
 const post = m => host?.postMessage(m);
 if (!host) document.body.classList.add('preview');
-const canvas = document.getElementById('c'), gl = new GL(canvas), shadow = gl.texture(shadowCanvas()), zed = gl.texture(zCanvas()), foam = gl.texture(foamCanvas()), glyphs = gl.texture(fxCanvas());
+const canvas = document.getElementById('c'), gl = new GL(canvas), shadow = gl.texture(shadowCanvas()), zed = gl.texture(zCanvas()), foam = gl.texture(foamCanvas()), glyphs = gl.texture(fxCanvas()), laserTex = gl.texture(laserCanvas());
 
 const store = { raw: k => { try { return localStorage.getItem(k); } catch { return null; } }, get: k => +store.raw(k) || 0, set: (k, v) => { try { localStorage.setItem(k, typeof v === 'string' ? v : +v); } catch { } } };
 let cfg = await loadSkin(gl, store.raw('skin')).catch(() => loadSkin(gl, SKINS[0]));
 let size = store.get('size') || 1, best = store.get('best'), snackBest = store.get('snackBest'), bubbleBest = store.get('bubbleBest'), sS, sN, body, toy, snack, W, H;
 let time = 0, happy = 0, blink = 3, tagT = 0, rec = 0, press = null, mouse = { x: -999, y: -999 }, see = false, touchT = 0, near = false;
 let grabSnack = false, snackHopT = 0, snackStreak = 0, snackEatAt = 0, snackEatPending = false;
+const laser = new Laser(); let laserSt = {};
 let buddy = null, buddySwap = 0, grabBuddy = false, snackWinsMain = 0, snackWinsBuddy = 0;
 let bubbleActive = false, bubbleScore = 0, bubbleTagT = 0, bubbleCelebrated = false;
 const doll = new Doll(), fx = new Fx(); let hoverT = 0, loveT = 0, hops = 0;
@@ -49,7 +50,7 @@ function build() {
 }
 addEventListener('resize', build); build();
 const paw = () => (cfg.reach.pit - cfg.reach.top) * sN;
-const state = () => post({ type: 'state', muted: !sound.on, follow: brain.grow !== 'none', grow: brain.grow, toy: toy.on, asleep: brain.asleep, skin: cfg.skin, buddy: buddy?.cfg.skin || '', size, acts: acts(), long: !cfg.doll });       // long：这套皮肤会不会变长
+const state = () => post({ type: 'state', muted: !sound.on, follow: brain.grow !== 'none', grow: brain.grow, toy: toy.on, laser: laser.on, asleep: brain.asleep, skin: cfg.skin, buddy: buddy?.cfg.skin || '', size, acts: acts(), long: !cfg.doll });       // long：这套皮肤会不会变长
 
 // ---- 命中区：告诉外壳哪里能点，其余地方鼠标直接穿过去 ----
 const headBox = () => { const hw = cfg.noodle.headW * sN, h = body.dim.head, up = body.grow?.track.hanging(body.grow.L); return [body.H.x - hw / 2, up ? body.H.y - h * .2 : body.H.y - h, hw, h * 1.2]; };
@@ -77,7 +78,7 @@ const hit = (x, y) => rects().some(r => inside(x, y, r));
 let last = '', lastWant = null;
 function report() {
   const r = rects().map(a => a.map(v => Math.round(v / 2) * 2)), k = JSON.stringify(r); if (k !== last) { last = k; post({ type: 'hit', rects: r }); }
-  const w = toy.on || grabSnack ? 16 : fx.soapy || buddy?.fx.soapy ? 33 : body.mode === 'grow' ? 100 : 0; if (w !== lastWant) { lastWant = w; post({ type: 'want', pointer: w > 0, every: w }); }
+  const w = toy.on || laser.on || grabSnack ? 16 : fx.soapy || buddy?.fx.soapy ? 33 : body.mode === 'grow' ? 100 : 0; if (w !== lastWant) { lastWant = w; post({ type: 'want', pointer: w > 0, every: w }); }
   // 干活时光标碰到长身子：变透明，不挡你看东西
   let s = false; if (body.grow && !press && !hit(mouse.x, mouse.y)) { const T = body.grow.track, R = body.dim.half + 26; for (let l = 0; l < body.grow.L && !s; l += 30) { const p = T.at(l, body.grow.t); s = Math.hypot(p[0] - mouse.x, p[1] - mouse.y) < R; } }
   if (s !== see) { see = s; document.body.classList.toggle('see', s); }
@@ -109,8 +110,9 @@ addEventListener('mousedown', e => {
 addEventListener('mousemove', e => {
   mouse = { x: e.clientX, y: e.clientY };
   if (grabSnack) { snack.moveAim(mouse.x, mouse.y, W, body.floor); wake(); return; }
+  if (laser.on) { laser.move(mouse.x, mouse.y); wake(); }
   if (grabBuddy && buddy) { buddy.onMove(mouse.x, mouse.y, e.timeStamp / 1000); wake(); return; }
-  const on = hit(mouse.x, mouse.y); document.body.classList.toggle('hover', on); if (on) hoverT = 1.5; if (toy.on || fx.soapy || buddy?.fx.soapy) wake();
+  const on = hit(mouse.x, mouse.y); document.body.classList.toggle('hover', on); if (on) hoverT = 1.5; if (toy.on || laser.on || fx.soapy || buddy?.fx.soapy) wake();
   if (cfg.doll && hitMain(mouse.x, mouse.y) && !press && body.mode === 'sit' && !skit && !brain.asleep && !toy.on && doll.rub(mouse.x, e.timeStamp / 1000)) { fx.hearts(4); body.poke(); sound.say('shy_a', { gap: 4, force: true }); wake(); }      // 摸头
   if (buddy && !press && !toy.on && buddy.onMove(mouse.x, mouse.y, e.timeStamp / 1000)) wake();
   if (!press) return;
@@ -166,6 +168,7 @@ addEventListener('contextmenu', e => {
   if (hit(e.clientX, e.clientY)) { state(); post({ type: 'menu' }); }
 });
 addEventListener('keydown', e => {
+  if (e.key === 'Escape' && laser.on) { setLaser(false); return; }
   if (e.key === 'Escape' && snack?.on) { grabSnack = false; snack.clear(); document.body.classList.remove('grabbing'); ui.hush(); wake(); }
 });
 
@@ -175,7 +178,7 @@ const acts = () => [...(cfg.doll ? [] : Object.keys(LONG_ACTS)), ...Object.keys(
 function endSkit() { if (!skit) return; if (skit.close) { skit.close(); fx.clear(); } else for (const n in skit.tex) gl.g.deleteTexture(skit.tex[n]); skit = null; brain.busy = false; }
 // 演一个：to 只对滚圈圈、弹簧步有用；full 只对跳舞有用（跳完整一段）。图用到了才加载，演完就丢，平时不占内存
 async function act(name, to, full) {
-  if (body.mode !== 'sit' || press || body.pull || !body.planted || skit || soon || loading || toy.on || !acts().includes(name)) return false;
+  if (body.mode !== 'sit' || press || body.pull || !body.planted || skit || soon || loading || toy.on || laser.on || !acts().includes(name)) return false;
   brain.wake(); lastAct = name; body.halt();
   if (LONG_ACTS[name]) {                                                        // 贴着屏幕边就先往里蹦一下，翻过去时脚才不会甩出屏幕
     const right = to === undefined ? body.F.x < W / 2 : to > body.F.x, gap = right ? body.F.x : W - body.F.x, need = LONG_ACTS[name].room * body.dim.nat;
@@ -200,7 +203,7 @@ const SCALE = [523, 587, 659, 784, 880, 1046, 1175, 1319, 1568, 1760];
 function tossSnack() {
   sound.init(); endSkit();
   if (soon) { soon = null; brain.busy = false; }
-  if (toy.on) { toy.on = false; state(); }
+  if (toy.on || laser.on) { toy.on = false; laser.off(); state(); }
   if (body.act) body.sitDown();
   brain.wake(); brain.rest = 0; brain.hug = 0;
   const side = body.F.x > W / 2 ? -1 : 1;
@@ -309,19 +312,60 @@ function stepBubbleGame(dt) {
   }
 }
 
+function setLaser(v) {
+  if (v) {
+    sound.init(); endSkit();
+    if (soon) { soon = null; brain.busy = false; }
+    toy.on = false; snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false;
+    if (body.act) body.sitDown();
+    brain.wake(); brain.rest = 0; brain.hug = 0; brain.home = false;
+    laserSt = {};
+    laser.show(mouse.x < 0 ? W / 2 : mouse.x, mouse.y < 0 ? H * .65 : mouse.y);
+    touchT = 14; happy = 1;
+    sound.blip(980, 1480, .06, .08);
+    ui.bubble('红点出现了！', '移动鼠标逗她追 · 按 Esc 或右键收起', 2.6);
+    state(); wake();
+  } else {
+    if (!laser.on) return;
+    laser.off(); laserSt = {};
+    happy = 0; touchT = 10; brain.home = false;
+    if (body.mode === 'sit') { body.halt(); body.poke(); }
+    fx.mark('ask', 46, -2, 1.8, 18);
+    if (cfg.doll) doll.feel('startle', 1.4);
+    sound.blip(520, 320, .09, .08);
+    ui.bubble('红点跑哪去了？！', `明明刚才还在${cfg.meta?.self || '本喵'}爪子底下……`, 2.8);
+    if (cfg.meta?.voice !== false) sound.sayFrom(cfg.meta?.voiceDir, cfg.meta?.voiceExtra, 'laser_a', { fallback: ['poke_a', 'wake_a'], gap: 2, force: true });
+    buddy?.onLaserOff();
+    state(); wake();
+  }
+}
+
 // ---- 一帧 ----
 const ratio = () => body.size / body.dim.nat;
 function sim(dt) {
-  brain.step(dt, body, toy, paw()); if (brain.cheer) { happy = brain.cheer; brain.cheer = 0; if (cfg.doll) { doll.cheer = 2.3; fx.confetti(body.F.x, headTop()); } }
+  brain.step(dt, body, toy, paw(), laser.on); if (brain.cheer) { happy = brain.cheer; brain.cheer = 0; if (cfg.doll) { doll.cheer = 2.3; fx.confetti(body.F.x, headTop()); } }
   const speakSkit = name => {
     if (touchT <= 0) return;
     if (name === 'eat_a' && buddy && cfg.meta?.voice !== false) sound.sayFrom(cfg.meta?.voiceDir, cfg.meta?.voiceExtra, name, { gap: 2, queue: true });
     else sound.say(name, { gap: 2, force: true });
   };
-  if (skit && (body.mode !== 'sit' || body.pull?.slip || toy.on || brain.secs !== null || skit.step(dt, body, ui, cue, cfg.meta?.self || '本喵', speakSkit))) endSkit();       // 被拎起来、被推着走、来活了：不演了
+  if (skit && (body.mode !== 'sit' || body.pull?.slip || toy.on || laser.on || brain.secs !== null || skit.step(dt, body, ui, cue, cfg.meta?.self || '本喵', speakSkit))) endSkit();       // 被拎起来、被推着走、来活了：不演了
   if (soon && (body.mode !== 'sit' || press || body.planted)) { if (!press && body.play(soon.name, soon.to)) brain.home = true; soon = null; brain.busy = false; }
-  if (brain.wants) { const n = pick(brain.wants); brain.wants = null; if (n) act(n); }
+  if (brain.wants) { const n = pick(brain.wants); brain.wants = null; if (n && !laser.on) act(n); }
   if (toy.on) { toy.step(dt, mouse.x, mouse.y); if (toy.still > 180) window.PET.toy(false); }     // 拿出来忘了收：三分钟没动就自己收起，免得一直满帧跑
+  if (laser.on) {
+    laser.step(dt, mouse.x, mouse.y);
+    if (laser.still > 180) setLaser(false);
+    else if (!press && !skit && !soon) {
+      happy = Math.max(happy, .25);
+      chaseLaser(dt, body, fx, size, laser, laserSt, {
+        speed: 1,
+        onSkid: () => sound.blip(700, 380, .06, .06, 'triangle'),
+        onPawHit: () => sound.pop(),
+        onEmptyPaw: () => ui.bubble('抓住红点啦……诶？', '爪子底下怎么空的？！', 2.0),
+      });
+    }
+  }
   stepSnack(dt);
   const n = Math.max(1, Math.round(dt * 240));
   for (let i = 0; i < n; i++) { body.step(dt / n); buddy?.stepBody(dt / n); }
@@ -329,7 +373,7 @@ function sim(dt) {
   if (buddy) {
     const mainBusy = !!press || !!skit || !!soon || brain.asleep || brain.secs !== null || brain.busy || brain.mood === 'work';
     buddy.sim(dt, {
-      toy, snack, mainBody: body, mainCfg: cfg, mainBusy,
+      toy, laser, snack, mainBody: body, mainCfg: cfg, mainBusy,
       onCuddle([big, small]) {
         happy = Math.max(happy, 2.4); body.poke(); fx.hearts(3);
         if (!ui.busy) ui.bubble(big, small, 3.2);
@@ -338,7 +382,7 @@ function sim(dt) {
     });
   }
   if (cfg.doll) feelings(dt); else if (fx.on) fx.step(dt, body.mode === 'sit' ? body.F.x : body.H.x, headTop());
-  hoverT -= dt; if (body.sliding) happy = Math.max(happy, .25); touchT = press || toy.on || grabSnack || snack.on || brain.demoT >= 0 ? Math.max(touchT, 4) : touchT - dt; happy -= dt; blink -= dt; tagT -= dt; rec -= dt;
+  hoverT -= dt; if (body.sliding) happy = Math.max(happy, .25); touchT = press || toy.on || laser.on || grabSnack || snack.on || brain.demoT >= 0 ? Math.max(touchT, 4) : touchT - dt; happy -= dt; blink -= dt; tagT -= dt; rec -= dt;
   if (blink < -.17) blink = 2.4 + Math.random() * 3.6;
   const loud = touchT > 0;                                                      // 你在逗她才有音效；她自己起身、坐下、溜达都不出声
   for (const e of body.events.splice(0)) {
@@ -384,15 +428,16 @@ function draw() {
   const l = look(), c = cfg.poses?.[l] ?? (skit?.on ? skit.cfg : l === 'sit_sleep' ? cfg.sleep : cfg.sit), dolls = toy.on && brain.hug <= 0 ? [toy.rows()] : [];
   const snacks = snack.on ? [snack.rows()] : [], snackSh = snack.on ? [snack.shadowRows(body.floor)] : [];
   const aim = snack.aiming ? snack.previewDots(W, body.floor) : { dots: [], tip: null };
+  const las = laser.on ? laser.rows(size) : [];
   const sit = body.mode === 'sit', wide = sit ? c.bodyW * sS * 1.05 : body.act ? body.act.wide : cfg.noodle.bodyW * sN * 2;
   const seat = sit ? sitRows(body, skit?.layers ? cfg.sit : c, sS, time, cfg.doll ? doll.rock : 0) : null, dance = sit && skit?.on && skit.layers?.(body, sS, seat, cfg.tex.sit);
   const mesh = dance ? dance.map(l => l[0]) : sit ? [seat] : cfg.doll ? [dollMesh(body, l === 'reach' ? cfg.reach : cfg.noodle, sN)] : noodleMesh(body, l === 'hang' ? cfg.hang : l === 'noodle_reach' ? cfg.reach : cfg.noodle, sN, cfg.fur), sh = shadowRows(body, wide, dance ? skit.lift(sS) : 0);
   const zs = l === 'sit_sleep' ? zRows(body.F.x + cfg.sit.bodyW * sS * .3, body.F.y - (cfg.sleep.foot - cfg.sleep.top) * sS + 2, time) : [];
   const fs = skit?.on ? skit.bubbles(body, c.bodyW * sS, (c.foot - c.top) * sS) : [], ps = fx.on ? fx.rows() : []; if (skit?.snot && skit.on && cfg.spots?.nose) ps.push(Fx.snot(...spot(l, cfg.spots.nose), skit.snot * size));
   const bd = buddy ? buddy.drawData() : null;
-  const mainTall = sit && !dolls.length && !snacks.length ? Math.min(H, Math.ceil(cfg.sit.h * sS * (fx.lively || (cfg.doll && (skit || !body.planted)) ? 3.4 : skit ? 2.4 : cfg.doll ? 2 : 1.6))) : H;
+  const mainTall = sit && !dolls.length && !snacks.length && !las.length ? Math.min(H, Math.ceil(cfg.sit.h * sS * (fx.lively || (cfg.doll && (skit || !body.planted)) ? 3.4 : skit ? 2.4 : cfg.doll ? 2 : 1.6))) : H;
   const tall = bd ? Math.max(mainTall, bd.tallNeed) : mainTall;
-  const [x0, x1] = boxOf(sh, ...snackSh, ...mesh, ...dolls, ...snacks, ...aim.dots.map(d => d[0]), ...zs.map(z => z[0]), ...fs.map(f => f[0]), ...ps.map(f => f[0]), ...(bd ? bd.boxes : []));   // 画布只盖住用得到的地方，省电
+  const [x0, x1] = boxOf(sh, ...snackSh, ...mesh, ...dolls, ...snacks, ...aim.dots.map(d => d[0]), ...las.map(q => q[0]), ...zs.map(z => z[0]), ...fs.map(f => f[0]), ...ps.map(f => f[0]), ...(bd ? bd.boxes : []));   // 画布只盖住用得到的地方，省电
   gl.begin(x0, H - tall, Math.max(64, x1 - x0), tall, devicePixelRatio || 1);
   gl.mesh(shadow, sh); if (bd) gl.mesh(shadow, bd.sh); for (const s of snackSh) gl.mesh(shadow, s);
   const drawMain = () => { if (dance) for (const d of dance) gl.mesh(d[1], d[0], d[2]); else for (const m of mesh) gl.mesh((skit?.on ? skit.tex : cfg.tex)[l], m); };
@@ -402,6 +447,7 @@ function draw() {
   for (const d of dolls) gl.mesh(cfg.tex.toy_fish, d); for (const s of snacks) gl.mesh(cfg.tex.toy_fish, s);
   for (const [q, a] of ps) gl.mesh(glyphs, q, a); if (bd) for (const [q, a] of bd.ps) gl.mesh(glyphs, q, a);
   for (const [q, a] of zs) gl.mesh(zed, q, a); if (bd) for (const [q, a] of bd.zs) gl.mesh(zed, q, a);
+  for (const [q, a] of las) gl.mesh(laserTex, q, a);
 }
 function aimTag() {
   if (!snack.ready && !snack.aiming) return false;
@@ -454,7 +500,7 @@ function frame(dt) { for (let left = dt; left > 1e-6; left -= .25) sim(Math.min(
 
 // 省电：画面动多快就画多快。坐着喘气、站着慢慢长一秒最多挪 3 个点，8 帧就看不出断，睡着 6 帧；被逗、在跳、在收回去时满帧
 let prev = performance.now(), raf = 0, timer = 0, manual = false;
-const calm = () => (body.mode === 'sit' && !body.pull && body.planted && !body.wobbly && Math.abs(body.qv) < .05 || body.grow && !body.grow.back && Math.abs(body.grow.v) < 16 && body.jelly < .3) && !toy.on && !snack.on && !snackEatPending && !bubbleActive && !skit && !fx.lively && happy <= 0 && brain.demoT < 0 && (!buddy || buddy.calm);
+const calm = () => (body.mode === 'sit' && !body.pull && body.planted && !body.wobbly && Math.abs(body.qv) < .05 || body.grow && !body.grow.back && Math.abs(body.grow.v) < 16 && body.jelly < .3) && !toy.on && !laser.on && !snack.on && !snackEatPending && !bubbleActive && !skit && !fx.lively && happy <= 0 && brain.demoT < 0 && (!buddy || buddy.calm);
 function tick(now) {
   raf = 0; if (manual || document.hidden) return;                                // 熄屏、锁屏、躲起来：一笔都不画
   frame(Math.min(2, Math.max(.001, (now - prev) / 1000))); prev = now;          // 系统有时把定时器压到一秒一两次：时间照真的走，拆成小步算，不然她的钟会越走越慢
@@ -517,9 +563,10 @@ window.PET = {
     crewT = 0;
     wake();
   },
-  agents(l) { brain.agents(l, Date.now() / 1000); }, pointer(x, y) { mouse = { x, y }; if (grabSnack) snack.moveAim(x, y, W, body.floor); if (toy.on || grabSnack || fx.soapy || buddy?.fx.soapy || (body.grow && see)) wake(); },
+  agents(l) { brain.agents(l, Date.now() / 1000); }, pointer(x, y) { mouse = { x, y }; if (grabSnack) snack.moveAim(x, y, W, body.floor); if (laser.on) laser.move(x, y); if (toy.on || laser.on || grabSnack || fx.soapy || buddy?.fx.soapy || (body.grow && see)) wake(); },
   setSize(v) { size = v; store.set('size', v); build(); state(); wake(); }, home() { if (body.mode === 'sit') { body.halt(); body.F.x = body.wall(W); body.F.y = H - 6; } buddy?.homeBeside(body.F.x); wake(); }, skin, buddy: setBuddy,
-  toy(v) { if (v) { sound.init(); snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false; toy.show(mouse.x < 0 ? W / 2 : mouse.x, mouse.y < 0 ? H / 2 : mouse.y); brain.rest = 0; } else toy.on = false; state(); wake(); },
+  toy(v) { if (v) { sound.init(); laser.off(); snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false; toy.show(mouse.x < 0 ? W / 2 : mouse.x, mouse.y < 0 ? H / 2 : mouse.y); brain.rest = 0; } else toy.on = false; state(); wake(); },
+  laser: setLaser, get laserNow() { return laser; },
   toss: tossSnack, get snackNow() { return snack; },
   mute(v) { sound.on = !v; store.set('muted', v); state(); }, 
   grow(v) { if (GROWS.includes(v)) { brain.grow = v; brain.fold = null; store.set('grow', v); state(); wake(); } }, follow(v) { this.grow(v ? 'little' : 'none'); },

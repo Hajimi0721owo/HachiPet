@@ -94,6 +94,7 @@ review-*.txt
 !/web/voice/gpt/win_a.m4a
 !/web/voice/gpt/lose_a.m4a
 !/web/voice/gpt/cuddle_a.m4a
+!/web/voice/gpt/laser_a.m4a
 !/web/voice/fish/done_a.m4a
 !/web/voice/fish/done_b.m4a
 !/web/voice/fish/long_a.m4a
@@ -116,6 +117,7 @@ review-*.txt
 !/web/voice/fish/win_a.m4a
 !/web/voice/fish/lose_a.m4a
 !/web/voice/fish/cuddle_a.m4a
+!/web/voice/fish/laser_a.m4a
 /art/
 /skins/
 /voice/

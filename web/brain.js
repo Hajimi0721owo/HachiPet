@@ -186,20 +186,20 @@ export class Brain {
     }
   }
 
-  // toy: 逗猫棒；paw: 腋下到爪尖的高度
-  step(dt, b, toy, paw) {
+  // toy: 逗猫棒；paw: 腋下到爪尖的高度；laserOn: 激光笔开着时暂停发呆和干活
+  step(dt, b, toy, paw, laserOn = false) {
     if (this.now) this.now += dt; this.t += dt; this.still += dt;
     this.hug -= dt; this.rest -= dt; this.hopT -= dt; this.cool -= dt;
     if (this.demoT >= 0 && (this.demoT += dt) > DEMO + 2) { this.demoT = -1; this.news = { n: 1, who: 'Agent', dur: 5400, at: this.now, demo: true }; }
     this.watch(dt);
     const secs = this.secs, held = b.mode === 'held' || !!b.pull;
-    if (held || secs !== null || toy.on) this.wake(held);
+    if (held || secs !== null || toy.on || laserOn) this.wake(held);
 
-    if (secs !== null && !(toy.on && this.demoT < 0) && this.hug <= 0) this.doll ? this.desk(dt) : this.work(dt, b, secs, held);
+    if (secs !== null && !((toy.on || laserOn) && this.demoT < 0) && this.hug <= 0) this.doll ? this.desk(dt) : this.work(dt, b, secs, held);
     else { this.mood = null; if (b.grow) b.stopGrow(); }
     if (toy.on && this.demoT < 0) this.play(dt, b, toy, paw); else if (b.mode === 'reach') b.letGo();
     if (b.mode === 'sit' && this.news && !held && b.planted) this.report(b);
-    if (b.mode === 'sit' && !held && !toy.on && secs === null && this.hug <= 0) this.loaf(dt, b);
+    if (b.mode === 'sit' && !held && !toy.on && !laserOn && secs === null && this.hug <= 0) this.loaf(dt, b);
     this.caught_ = false;
   }
 
