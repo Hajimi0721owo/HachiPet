@@ -312,3 +312,227 @@ export function chaseLaser(dt, body, fx, size, laser, st, { speed = 1, onSkid, o
   }
   return true;
 }
+
+// 桌面毛线球贴图：深紫粗描边 + 粉紫毛线缠绕纹 + 高光，旋转时一眼能看出滚动方向
+export function ballCanvas() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), R = 54, cx = 64, cy = 64;
+  g.save();
+  g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.clip();
+  const bg = g.createRadialGradient(cx - 18, cy - 20, 8, cx, cy, R + 8);
+  bg.addColorStop(0, '#ffd6ec'); bg.addColorStop(.55, '#ff8ec3'); bg.addColorStop(1, '#c864b8');
+  g.fillStyle = bg; g.fillRect(0, 0, 128, 128);
+  // 几组交错的毛线股（旋转时辨识度很高）
+  const strand = (pts, color, w) => {
+    g.beginPath(); g.moveTo(pts[0], pts[1]); g.quadraticCurveTo(pts[2], pts[3], pts[4], pts[5]);
+    g.lineCap = 'round'; g.lineWidth = w + 5; g.strokeStyle = 'rgba(43,33,85,.55)'; g.stroke();
+    g.lineWidth = w; g.strokeStyle = color; g.stroke();
+  };
+  strand([4, 34, 62, 16, 124, 48], '#fff0f7', 11);
+  strand([2, 62, 64, 44, 126, 78], '#c9b3ff', 10);
+  strand([8, 92, 68, 76, 122, 108], '#ffe3a8', 10);
+  strand([26, 4, 54, 64, 36, 124], '#ffacd4', 9);
+  strand([68, 4, 96, 62, 74, 124], '#b7dcff', 9);
+  // 高光
+  g.fillStyle = 'rgba(255,255,255,.68)';
+  g.beginPath(); g.ellipse(44, 38, 14, 8, -.65, 0, Math.PI * 2); g.fill();
+  g.restore();
+  // 深紫粗描边，和角色立绘统一
+  g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2);
+  g.lineWidth = 7; g.strokeStyle = '#2b2155'; g.stroke();
+  return c;
+}
+
+const BALL_G = 1850;
+// 桌面物理毛线球：重力弹跳 + 墙壁反弹 + 滚动旋转 + 鼠标抓甩/轻点抽射 + 双宠来回传球
+export class Ball {
+  constructor(size = 1) {
+    this.r = 26 * size;
+    this.on = false; this.grabbed = false;
+    this.x = this.y = this.vx = this.vy = this.rot = this.vr = 0;
+    this.sq = 1; this.sqv = 0;
+    this.rally = 0; this.airHits = 0; this.lastTouch = null;
+    this.cdMain = 0; this.cdBuddy = 0; this.sparkT = 0; this.still = 0;
+    this.samples = []; this.grabX = 0; this.grabY = 0; this.ox = 0; this.oy = 0;
+  }
+  setSize(size) { this.r = 26 * size; }
+  spawn(x, y, dir = -1) {
+    this.on = true; this.grabbed = false;
+    this.x = x; this.y = y;
+    this.vx = dir * 240; this.vy = -340;
+    this.rot = 0; this.vr = dir * 7;
+    this.sq = 1.24; this.sqv = 0;
+    this.rally = 0; this.airHits = 0; this.lastTouch = 'user';
+    this.cdMain = .25; this.cdBuddy = .25; this.sparkT = 0; this.still = 0;
+  }
+  off() { this.on = false; this.grabbed = false; this.rally = 0; this.airHits = 0; }
+  hitBox() { const r = this.r * 1.45; return [this.x - r, this.y - r, r * 2, r * 2]; }
+  hit(x, y) { return this.on && Math.hypot(x - this.x, y - this.y) <= this.r * 1.5; }
+
+  grab(x, y, now) {
+    this.grabbed = true; this.still = 0;
+    this.grabX = x; this.grabY = y;
+    this.ox = x - this.x; this.oy = y - this.y;
+    this.vx = this.vy = this.vr = 0; this.sq = 1.15; this.sqv = 0;
+    this.samples = [{ x: this.x, y: this.y, t: now }];
+  }
+  drag(x, y, now, W, floor) {
+    if (!this.grabbed) return;
+    this.still = 0;
+    this.x = clamp(x - this.ox, this.r + 8, W - this.r - 8);
+    this.y = clamp(y - this.oy, this.r + 8, floor - this.r);
+    this.samples.push({ x: this.x, y: this.y, t: now });
+    const cut = now - 95;
+    while (this.samples.length > 2 && this.samples[0].t < cut) this.samples.shift();
+  }
+  release(x, y, now) {
+    if (!this.grabbed) return false;
+    this.grabbed = false; this.still = 0;
+    this.lastTouch = 'user'; this.cdMain = .18; this.cdBuddy = .18;
+    const moved = Math.hypot(x - this.grabX, y - this.grabY);
+    if (moved < 9) {
+      // 轻点一下 = 帮她们把球踢高传出去！
+      const dir = Math.random() < .5 ? -1 : 1;
+      this.vx = dir * (260 + Math.random() * 180);
+      this.vy = -(640 + Math.random() * 160);
+      this.vr = dir * 9; this.sq = 1.28;
+      return 'tap';
+    }
+    const a = this.samples[0], b = this.samples[this.samples.length - 1];
+    const dt = Math.max(.016, (b.t - a.t) / 1000);
+    this.vx = clamp((b.x - a.x) / dt, -1550, 1550);
+    this.vy = clamp((b.y - a.y) / dt, -1450, 1100);
+    this.vr = clamp(this.vx / Math.max(18, this.r), -18, 18);
+    this.sq = 1.25;
+    return 'throw';
+  }
+
+  // 桌宠踢球 / 头球传球：双宠模式下精准挑传给搭档，单宠模式下高抛颠球
+  kickBy(who, petX, targetX, W, isAir) {
+    const prev = this.lastTouch;
+    const isPass = !!prev && prev !== who && prev !== 'user';
+    this.lastTouch = who;
+    this.still = 0;
+    if (who === 'main') { this.cdMain = .42; this.cdBuddy = .12; }
+    else { this.cdBuddy = .42; this.cdMain = .12; }
+    this.rally = (prev === 'user' || !prev) ? 1 : this.rally + 1;
+    this.airHits = isAir ? this.airHits + 1 : 0;
+
+    // 算一条漂亮的高弧传球抛物线，让对方接得到又有弹性
+    const goalX = targetX !== undefined
+      ? clamp(targetX + (Math.random() - .5) * 110, 110, W - 110)
+      : clamp(petX + (petX > W / 2 ? -1 : 1) * (240 + Math.random() * 260), 110, W - 110);
+    const flightT = isAir ? (.78 + Math.random() * .2) : (.72 + Math.random() * .22);
+    const vy = -clamp(.5 * BALL_G * flightT + (isAir ? 90 : 120), 620, 960);
+    const vx = clamp((goalX - this.x) / flightT, -780, 780);
+    this.vx = Math.abs(vx) < 120 ? (petX > W / 2 ? -220 : 220) : vx;
+    this.vy = vy;
+    this.vr = clamp(this.vx * .018, -16, 16);
+    this.sq = 1.32; this.sqv = 0;
+    return { rally: this.rally, airHits: this.airHits, isPass, isAir };
+  }
+
+  step(dt, W, floor) {
+    const ev = [];
+    if (!this.on) return ev;
+    this.cdMain = Math.max(0, this.cdMain - dt);
+    this.cdBuddy = Math.max(0, this.cdBuddy - dt);
+    this.sqv += (-(this.sq - 1) * 290 - this.sqv * 14) * dt;
+    this.sq = clamp(this.sq + this.sqv * dt, .72, 1.38);
+    if (this.grabbed) return ev;
+
+    this.vy += BALL_G * dt;
+    this.x += this.vx * dt; this.y += this.vy * dt; this.rot += this.vr * dt;
+    const minX = this.r + 8, maxX = W - this.r - 8, lowY = floor - this.r;
+    if (this.x < minX) { this.x = minX; this.vx = Math.abs(this.vx) * .82; this.vr = -this.vr * .75; this.sq = .8; ev.push('wall'); }
+    else if (this.x > maxX) { this.x = maxX; this.vx = -Math.abs(this.vx) * .82; this.vr = -this.vr * .75; this.sq = .8; ev.push('wall'); }
+    if (this.y < this.r + 8) { this.y = this.r + 8; this.vy = Math.abs(this.vy) * .58; this.sq = .84; ev.push('wall'); }
+    if (this.y >= lowY) {
+      this.y = lowY;
+      this.airHits = 0;
+      if (this.vy > 135) {
+        this.vy = -this.vy * .74; this.vx *= .92; this.vr = this.vx / Math.max(16, this.r);
+        this.sq = .75; ev.push('bounce');
+      } else {
+        this.vy = 0; this.vx *= Math.exp(-1.8 * dt); this.vr = this.vx / Math.max(16, this.r);
+        if (Math.abs(this.vx) < 10) { this.vx = 0; this.vr = 0; this.still += dt; }
+      }
+    } else if (Math.hypot(this.vx, this.vy) > 460 && (this.sparkT -= dt) < 0) {
+      this.sparkT = .075; ev.push('spark');
+    }
+    return ev;
+  }
+
+  rows() {
+    const { x, y, r, rot, sq } = this, c = Math.cos(rot), n = Math.sin(rot);
+    const sy = sq, sx = 1 / Math.sqrt(sq);
+    const P = (u, v) => {
+      const X = (u * 2 - 1) * r * sx, Y = (v * 2 - 1) * r * sy;
+      return [x + X * c - Y * n, y + X * n + Y * c, u, v];
+    };
+    return [[P(0, 0), P(1, 0)], [P(0, 1), P(1, 1)]];
+  }
+  shadowRows(floor) {
+    const lift = Math.max(0, floor - this.y - this.r), W = this.r * 2.15 * (1 - Math.min(.62, lift / 540)), H = W * .22;
+    const x = this.x, y = floor - 1;
+    return [[[x - W / 2, y - H / 2, 0, 0], [x + W / 2, y - H / 2, 1, 0]], [[x - W / 2, y + H / 2, 0, 1], [x + W / 2, y + H / 2, 1, 1]]];
+  }
+}
+
+// 桌宠追球/顶球/双宠互相传球 AI
+export function chaseBall(dt, body, fx, size, ball, st, { who, partnerX, W, speed = 1, onKick } = {}) {
+  if (!ball.on || ball.grabbed || body.mode !== 'sit' || body.pull) return false;
+  st.hopCd = Math.max(0, (st.hopCd ?? 0) - dt);
+  st.dustCd = Math.max(0, (st.dustCd ?? 0) - dt);
+
+  const cd = who === 'main' ? ball.cdMain : ball.cdBuddy;
+  const dx = ball.x - body.F.x, adx = Math.abs(dx), up = body.floor - ball.y;
+
+  // 刚刚是自己传出去、且球正飞向搭档：原地稍作观望，让搭档接球回传，形成帅气的双宠拉锯！
+  const passedToPartner = partnerX !== undefined && ball.lastTouch === who &&
+    Math.sign(ball.vx) === Math.sign(partnerX - ball.x) && adx > 95 * size && Math.abs(ball.vx) > 90;
+  if (passedToPartner) {
+    body.F.vx *= Math.exp(-5 * dt);
+    return true;
+  }
+
+  // 撞球 / 凌空顶球判定
+  const bodyCy = body.F.y - body.dim.sitH * .54;
+  if (cd <= 0 && Math.hypot(ball.x - body.F.x, ball.y - bodyCy) < ball.r + 44 * size) {
+    const isAir = !body.planted || up > body.dim.sitH * .65;
+    const res = ball.kickBy(who, body.F.x, partnerX, W, isAir);
+    if (body.planted) { body.qv -= 3.2; }
+    fx.pow(ball.x, ball.y, res.isPass ? 10 : 7, res.isPass ? 'star' : 'spark', res.isPass ? 150 : 115);
+    fx.dust(body.F.x, body.floor, 4);
+    onKick?.(res);
+    return true;
+  }
+
+  if (!body.planted) {
+    body.F.vx += clamp(dx * 2.2, -320, 320) * dt;
+    return true;
+  }
+
+  // 球从头顶落下来时起跳头球！
+  if (cd <= 0 && adx < 120 * size && up > body.dim.sitH * .7 && up < body.dim.sitH * 2.6 && ball.vy > -120 && st.hopCd <= 0) {
+    const h = clamp(up, body.dim.sitH * .85, 220);
+    body.F.vy = -clamp(Math.sqrt(2 * 2600 * h), 540, 820);
+    body.F.vx = clamp(dx * 3.4, -400, 400);
+    body.F.y -= 1; body.qv += 3.2;
+    body.events.push('hop');
+    st.hopCd = .44;
+    return true;
+  }
+
+  // 预判落点快速跑位迎球
+  const lead = clamp(ball.x + ball.vx * .22, 70, W - 70);
+  const ldx = lead - body.F.x;
+  const maxV = 660 * speed;
+  const wantV = Math.abs(ldx) < 22 * size ? 0 : clamp(ldx * 4.4 * speed, -maxV, maxV);
+  body.F.vx += (wantV - body.F.vx) * (1 - Math.exp(-7.5 * dt));
+  if (Math.abs(body.F.vx) > 250 && st.dustCd <= 0) {
+    fx.dust(body.F.x - Math.sign(body.F.vx) * 18 * size, body.floor, 2);
+    st.dustCd = .2;
+  }
+  return true;
+}

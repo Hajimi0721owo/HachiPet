@@ -8,7 +8,7 @@ import { SKITS, Skit } from './skits.js';
 import { openDance } from './dance.js';
 import { sound } from './sound.js';
 import { ui } from './ui.js';
-import { chaseLaser } from './toy.js';
+import { chaseLaser, chaseBall } from './toy.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const inside = (x, y, r) => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3];
@@ -24,7 +24,7 @@ export class Buddy {
     this.hug = 0; this.asleep = false; this.press = null;
     this.skit = null; this.loading = false; this.lastAct = '';
     this.eatAt = 0; this.eatPending = false;
-    this.snackHopT = 0; this.toyHopT = 0; this.laserSt = {};
+    this.snackHopT = 0; this.toyHopT = 0; this.laserSt = {}; this.ballSt = {};
     this.wanderT = 7 + Math.random() * 7; this.socialT = 14 + Math.random() * 10;
     this.touchT = 6; this.loveT = 0; this.hops = 0; this.dead = false;
     this.buildBody(size, W, H, mainX);
@@ -300,16 +300,16 @@ export class Buddy {
     }
   }
 
-  sim(dt, { toy, laser, snack, mainBody, mainCfg, mainBusy, onCuddle }) {
+  sim(dt, { toy, laser, ball, snack, mainBody, mainCfg, mainBusy, onCuddle, onBallKick }) {
     const b = this.body;
     this.time += dt; this.happy -= dt; this.hug = Math.max(0, this.hug - dt);
     this.blink -= dt; if (this.blink < -.17) this.blink = 2.4 + Math.random() * 3.6;
-    this.touchT = this.press || toy.on || laser?.on || snack.on ? Math.max(this.touchT, 4) : this.touchT - dt;
+    this.touchT = this.press || toy.on || laser?.on || ball?.on || snack.on ? Math.max(this.touchT, 4) : this.touchT - dt;
     if (b.sliding) this.happy = Math.max(this.happy, .25);
     if (b.mode === 'held' && !this.cfg.doll && this.ratio() > 2.05) this.say('panic_a', { gap: 12, own: 40 });
 
     const speakSkit = name => { if (!this.skit?.silent && this.touchT > 0) this.say(name, { gap: 2, force: name !== 'eat_a', queue: name === 'eat_a' }); };
-    if (this.skit && (b.mode !== 'sit' || b.pull?.slip || toy.on || laser?.on || snack.flying || this.skit.step(dt, b, buddyUi, (n, i) => this.cue(n, i), this.self, speakSkit))) {
+    if (this.skit && (b.mode !== 'sit' || b.pull?.slip || toy.on || laser?.on || ball?.on || snack.flying || this.skit.step(dt, b, buddyUi, (n, i) => this.cue(n, i), this.self, speakSkit))) {
       this.endSkit();
     }
 
@@ -326,10 +326,16 @@ export class Buddy {
           this.say('laser_paw_a', { fallback: 'laser_a', gap: 4, queue: true });
         },
       });
+    } else if (ball?.on && !this.press && !this.skit) {
+      this.happy = Math.max(this.happy, .25);
+      chaseBall(dt, b, this.fx, this.size, ball, this.ballSt, {
+        who: 'buddy', partnerX: mainBody.F.x, W: this.W, speed: 1.04,
+        onKick: res => onBallKick?.(res, this),
+      });
     }
 
     // 自主溜达、避让重叠与和主宠贴贴互动
-    if (!this.press && !this.skit && !toy.on && !laser?.on && !snack.on && b.mode === 'sit' && b.planted && !b.sliding && this.hug <= 0) {
+    if (!this.press && !this.skit && !toy.on && !laser?.on && !ball?.on && !snack.on && b.mode === 'sit' && b.planted && !b.sliding && this.hug <= 0) {
       const dist = Math.abs(b.F.x - mainBody.F.x);
       // 太重叠时轻轻挪开一步，互不遮挡
       if (!mainBusy && mainBody.mode === 'sit' && mainBody.planted && !mainBody.sliding && dist < 58 * this.size) {

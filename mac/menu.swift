@@ -4,7 +4,7 @@ import AppKit
 extension App: NSMenuDelegate {
     func buildMenu() {
         let rows: [(String, String)?] = [
-            ("拿出逗猫棒", "PET.toy(!PET.toyNow.on)"), ("打开激光笔", "PET.laser(!PET.laserNow.on)"), ("抛一条小鱼干", "PET.toss()"), ("快进看她变长", "PET.demo()"), ("小动作", ""), nil,
+            ("拿出逗猫棒", "PET.toy(!PET.toyNow.on)"), ("打开激光笔", "PET.laser(!PET.laserNow.on)"), ("丢出毛线球", "PET.ball(!PET.ballNow.on)"), ("抛一条小鱼干", "PET.toss()"), ("快进看她变长", "PET.demo()"), ("小动作", ""), nil,
             ("陪我等 AI", "observe"),
             ("长度", ""), ("不变长", "PET.grow('none')"), ("一点点（你走开才长）", "PET.grow('little')"), ("随便长", "PET.grow('free')"), nil,
             ("出声", "PET.mute(PET.sound.on)"), nil,
@@ -85,6 +85,10 @@ extension App: NSMenuDelegate {
             }
             if (i.representedObject as? String) == "PET.laser(!PET.laserNow.on)" {
                 i.title = yes("laser") ? "收起激光笔" : "打开激光笔"
+                continue
+            }
+            if (i.representedObject as? String) == "PET.ball(!PET.ballNow.on)" {
+                i.title = yes("ball") ? "收起毛线球" : "丢出毛线球"
                 continue
             }
             if (i.representedObject as? String) == "PET.toss()" {
