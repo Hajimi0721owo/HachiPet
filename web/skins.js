@@ -4,9 +4,9 @@ const FISH_VOICES = [...SKIT_VOICES, ...BUDDY_VOICES];
 const DOLL_VOICES = [...SKIT_VOICES, 'shy_a', 'pout_a', 'dizzy_a', 'hide_a', ...BUDDY_VOICES];
 export const SKINS = ['anime', 'tang', 'human', 'gpt', 'gpt_doll', 'gpt_human', 'fish'];   // 原版 / 糖猫 / 人形 / 龙娘 / 龙娘（人形） / 龙娘（礼服） / 大肥鱼
 export const SKIN_META = {
-  anime: { name: '原版', self: '本喵', toyName: '逗猫棒', catchMsg: '抓到大肥鱼了！', voiceDir: 'voice' },
-  tang: { name: '糖猫玩偶', self: '本喵', toyName: '逗猫棒', catchMsg: '抓到大肥鱼了！', voiceDir: 'voice' },
-  human: { name: '人形', self: '本喵', toyName: '逗猫棒', catchMsg: '抓到大肥鱼了！', voiceDir: 'voice' },
+  anime: { name: '原版', self: '本喵', toyName: '逗猫棒', catchMsg: '抓到大肥鱼了！', voiceDir: 'voice', voiceExtra: DOLL_VOICES },
+  tang: { name: '糖猫玩偶', self: '本喵', toyName: '逗猫棒', catchMsg: '抓到大肥鱼了！', voiceDir: 'voice', voiceExtra: DOLL_VOICES },
+  human: { name: '人形', self: '本喵', toyName: '逗猫棒', catchMsg: '抓到大肥鱼了！', voiceDir: 'voice', voiceExtra: DOLL_VOICES },
   gpt: { name: '龙娘', self: '本龙', toyName: '逗龙棒', catchMsg: '抓到溏心蛋了！', voiceDir: 'voice/gpt', voiceExtra: DOLL_VOICES },
   gpt_doll: { name: '龙娘（人形）', self: '本龙', toyName: '逗龙棒', catchMsg: '抓到溏心蛋了！', voiceDir: 'voice/gpt', voiceExtra: DOLL_VOICES },
   gpt_human: { name: '龙娘（礼服）', self: '本龙', toyName: '逗龙棒', catchMsg: '抓到溏心蛋了！', voiceDir: 'voice/gpt', voiceExtra: DOLL_VOICES },

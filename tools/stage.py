@@ -48,9 +48,11 @@ SKITS = {
 }
 VOICE = "done_a done_b long_a hang_a pop_a pop_b panic_a hug_a wake_a poke_a".split()
 VOICE_SKIT = "eat_a bath_a stretch_a spin_a doze_a game_a magic_a blow_a".split()
+VOICE_DOLL = "shy_a pout_a dizzy_a hide_a".split()
 VOICE_BUDDY = "visit_a win_a lose_a cuddle_a laser_a".split()
+VOICE_CAT_EXTRA = VOICE_SKIT + VOICE_DOLL + VOICE_BUDDY
 VOICE_EXTRA = {
-    "gpt": VOICE_SKIT + "shy_a pout_a dizzy_a hide_a".split() + VOICE_BUDDY,
+    "gpt": VOICE_SKIT + VOICE_DOLL + VOICE_BUDDY,
     "fish": VOICE_SKIT + VOICE_BUDDY,
 }
 POSES = "hang noodle_free noodle_held noodle_panic noodle_reach noodle_work sit sit_happy sit_hug sit_sleep toy_fish".split()
@@ -116,7 +118,7 @@ def dance_files():
 
 
 def stage_files(target):
-    assets = CODE + [f"voice/{name}.m4a" for name in VOICE]
+    assets = CODE + [f"voice/{name}.m4a" for name in VOICE + VOICE_CAT_EXTRA]
     for voice_char in ("gpt", "fish"):
         assets.extend(f"voice/{voice_char}/{name}.m4a" for name in VOICE + VOICE_EXTRA[voice_char])
     for skin in SKITS:
