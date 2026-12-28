@@ -242,7 +242,7 @@ export class Laser {
 }
 
 // 让桌宠疯追激光红点：全速冲刺、急刹扬尘漂移、高空扑跳、贴地猛扑按红点
-export function chaseLaser(dt, body, fx, size, laser, st, { speed = 1, onSkid, onPounce, onPawHit, onEmptyPaw } = {}) {
+export function chaseLaser(dt, body, fx, size, laser, st, { speed = 1, partnerX, onSkid, onPounce, onPawHit, onEmptyPaw } = {}) {
   if (!laser.on || body.mode !== 'sit' || body.pull) return false;
   st.pounceCd = Math.max(0, (st.pounceCd ?? 0) - dt);
   st.dustCd = Math.max(0, (st.dustCd ?? 0) - dt);
@@ -250,7 +250,13 @@ export function chaseLaser(dt, body, fx, size, laser, st, { speed = 1, onSkid, o
   st.pawT = st.pawT ?? 0;
   st.emptyCd = Math.max(0, (st.emptyCd ?? 0) - dt);
 
-  const dx = laser.x - body.F.x, up = body.floor - laser.y, adx = Math.abs(dx);
+  // 双宠同追红点时稍微错开站位，停下时会一左一右把红点夹在中间，不重叠
+  let aimX = laser.x;
+  if (partnerX !== undefined && Math.abs(partnerX - laser.x) < 95 * size) {
+    const flank = body.F.x <= partnerX ? -1 : 1;
+    aimX = clamp(laser.x + flank * 58 * size, 65, body.w - 65);
+  }
+  const dx = aimX - body.F.x, up = body.floor - laser.y, adx = Math.abs(dx);
   const maxV = 940 * speed;
 
   if (!body.planted) {
@@ -407,7 +413,7 @@ export class Ball {
     return 'throw';
   }
 
-  // 桌宠踢球 / 头球传球：双宠模式下精准挑传给搭档，单宠模式下高抛颠球
+  // 桌宠踢球 / 头球传球：双宠模式下强制跨半场高弧传球，单宠模式下高抛颠球
   kickBy(who, petX, targetX, W, isAir) {
     const prev = this.lastTouch;
     const isPass = !!prev && prev !== who && prev !== 'user';
@@ -418,14 +424,21 @@ export class Ball {
     this.rally = (prev === 'user' || !prev) ? 1 : this.rally + 1;
     this.airHits = isAir ? this.airHits + 1 : 0;
 
-    // 算一条漂亮的高弧传球抛物线，让对方接得到又有弹性
-    const goalX = targetX !== undefined
-      ? clamp(targetX + (Math.random() - .5) * 110, 110, W - 110)
-      : clamp(petX + (petX > W / 2 ? -1 : 1) * (240 + Math.random() * 260), 110, W - 110);
-    const flightT = isAir ? (.78 + Math.random() * .2) : (.72 + Math.random() * .22);
-    const vy = -clamp(.5 * BALL_G * flightT + (isAir ? 90 : 120), 620, 960);
-    const vx = clamp((goalX - this.x) / flightT, -780, 780);
-    this.vx = Math.abs(vx) < 120 ? (petX > W / 2 ? -220 : 220) : vx;
+    // 双宠时固定跨过中线传向对方半场（左 <-> 右），拉出漂亮的跨屏大弧线
+    let goalX;
+    if (targetX !== undefined) {
+      const sendLeft = who === 'main';
+      goalX = sendLeft
+        ? clamp(Math.min(targetX, W * .34) + (Math.random() - .5) * 140, 120, W * .41)
+        : clamp(Math.max(targetX, W * .66) + (Math.random() - .5) * 140, W * .59, W - 120);
+    } else {
+      goalX = clamp(petX + (petX > W / 2 ? -1 : 1) * (240 + Math.random() * 260), 110, W - 110);
+    }
+    const dist = Math.abs(goalX - this.x);
+    const flightT = clamp(.72 + dist / 1400 + Math.random() * .16, .76, 1.18);
+    const vy = -clamp(.5 * BALL_G * flightT + (isAir ? 60 : 95), 680, 1080);
+    const vx = clamp((goalX - this.x) / flightT, -860, 860);
+    this.vx = Math.abs(vx) < 150 ? (who === 'main' ? -260 : 260) : vx;
     this.vy = vy;
     this.vr = clamp(this.vx * .018, -16, 16);
     this.sq = 1.32; this.sqv = 0;
@@ -479,7 +492,7 @@ export class Ball {
   }
 }
 
-// 桌宠追球/顶球/双宠互相传球 AI
+// 桌宠追球/顶球/双宠左右半场传球 AI
 export function chaseBall(dt, body, fx, size, ball, st, { who, partnerX, W, speed = 1, onKick } = {}) {
   if (!ball.on || ball.grabbed || body.mode !== 'sit' || body.pull) return false;
   st.hopCd = Math.max(0, (st.hopCd ?? 0) - dt);
@@ -487,21 +500,21 @@ export function chaseBall(dt, body, fx, size, ball, st, { who, partnerX, W, spee
 
   const cd = who === 'main' ? ball.cdMain : ball.cdBuddy;
   const dx = ball.x - body.F.x, adx = Math.abs(dx), up = body.floor - ball.y;
+  const dual = partnerX !== undefined;
+  const mid = W * .5;
+  // 双宠时固定分工：主宠守右半场，搭档守左半场，中间留足缓冲区绝不叠在一起
+  const minCourt = dual ? (who === 'main' ? mid + 70 * size : 80) : 70;
+  const maxCourt = dual ? (who === 'main' ? W - 80 : mid - 70 * size) : W - 70;
+  const readyX = who === 'main' ? W * .76 : W * .24;
 
-  // 刚刚是自己传出去、且球正飞向搭档：原地稍作观望，让搭档接球回传，形成帅气的双宠拉锯！
-  const passedToPartner = partnerX !== undefined && ball.lastTouch === who &&
-    Math.sign(ball.vx) === Math.sign(partnerX - ball.x) && adx > 95 * size && Math.abs(ball.vx) > 90;
-  if (passedToPartner) {
-    body.F.vx *= Math.exp(-5 * dt);
-    return true;
-  }
-
-  // 撞球 / 凌空顶球判定
+  // 撞球 / 凌空顶球判定（双宠时只在轮到自己或球已进自己半场时触球）
+  const myTurn = !dual || (who === 'main' ? ball.x >= mid - 25 : ball.x <= mid + 25) ||
+    (ball.lastTouch !== who && (who === 'main' ? ball.vx > 60 : ball.vx < -60));
   const bodyCy = body.F.y - body.dim.sitH * .54;
-  if (cd <= 0 && Math.hypot(ball.x - body.F.x, ball.y - bodyCy) < ball.r + 44 * size) {
+  if (cd <= 0 && myTurn && Math.hypot(ball.x - body.F.x, ball.y - bodyCy) < ball.r + 44 * size) {
     const isAir = !body.planted || up > body.dim.sitH * .65;
     const res = ball.kickBy(who, body.F.x, partnerX, W, isAir);
-    if (body.planted) { body.qv -= 3.2; }
+    if (body.planted) body.qv -= 3.2;
     fx.pow(ball.x, ball.y, res.isPass ? 10 : 7, res.isPass ? 'star' : 'spark', res.isPass ? 150 : 115);
     fx.dust(body.F.x, body.floor, 4);
     onKick?.(res);
@@ -513,8 +526,18 @@ export function chaseBall(dt, body, fx, size, ball, st, { who, partnerX, W, spee
     return true;
   }
 
+  // 双宠时：刚传完球或球还在对面半场 → 优雅回撤到自己半场待机位准备接球
+  const ballOnOtherSide = dual && (who === 'main' ? ball.x < mid - 30 && ball.vx <= 80 : ball.x > mid + 30 && ball.vx >= -80);
+  const justPassed = dual && ball.lastTouch === who && (who === 'main' ? ball.vx < -40 : ball.vx > 40);
+  if (ballOnOtherSide || justPassed) {
+    const rdx = readyX - body.F.x;
+    const wantV = Math.abs(rdx) < 28 ? 0 : clamp(rdx * 3.2, -460, 460);
+    body.F.vx += (wantV - body.F.vx) * (1 - Math.exp(-6.5 * dt));
+    return true;
+  }
+
   // 球从头顶落下来时起跳头球！
-  if (cd <= 0 && adx < 120 * size && up > body.dim.sitH * .7 && up < body.dim.sitH * 2.6 && ball.vy > -120 && st.hopCd <= 0) {
+  if (cd <= 0 && myTurn && adx < 120 * size && up > body.dim.sitH * .7 && up < body.dim.sitH * 2.6 && ball.vy > -120 && st.hopCd <= 0) {
     const h = clamp(up, body.dim.sitH * .85, 220);
     body.F.vy = -clamp(Math.sqrt(2 * 2600 * h), 540, 820);
     body.F.vx = clamp(dx * 3.4, -400, 400);
@@ -524,11 +547,14 @@ export function chaseBall(dt, body, fx, size, ball, st, { who, partnerX, W, spee
     return true;
   }
 
-  // 预判落点快速跑位迎球
-  const lead = clamp(ball.x + ball.vx * .22, 70, W - 70);
+  // 预判落点在自己半场内迎球（若球停死在中线附近，离得近的去补一脚）
+  const stuckMid = dual && Math.abs(ball.vx) < 25 && Math.abs(ball.x - mid) < 90 * size &&
+    Math.abs(ball.x - body.F.x) <= Math.abs(ball.x - partnerX);
+  const rawLead = ball.x + ball.vx * .26;
+  const lead = stuckMid ? clamp(ball.x, 70, W - 70) : clamp(rawLead, minCourt, maxCourt);
   const ldx = lead - body.F.x;
-  const maxV = 660 * speed;
-  const wantV = Math.abs(ldx) < 22 * size ? 0 : clamp(ldx * 4.4 * speed, -maxV, maxV);
+  const maxV = 680 * speed;
+  const wantV = Math.abs(ldx) < 22 * size ? 0 : clamp(ldx * 4.5 * speed, -maxV, maxV);
   body.F.vx += (wantV - body.F.vx) * (1 - Math.exp(-7.5 * dt));
   if (Math.abs(body.F.vx) > 250 && st.dustCd <= 0) {
     fx.dust(body.F.x - Math.sign(body.F.vx) * 18 * size, body.floor, 2);

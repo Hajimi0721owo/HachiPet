@@ -317,7 +317,7 @@ export class Buddy {
     if (laser?.on && !this.press && !this.skit) {
       this.happy = Math.max(this.happy, .25);
       chaseLaser(dt, b, this.fx, this.size, laser, this.laserSt, {
-        speed: 1.07,
+        speed: 1.07, partnerX: mainBody.F.x,
         onSkid: () => sound.blip(640, 360, .055, .05, 'triangle'),
         onPawHit: () => sound.pop(),
         onEmptyPaw: () => {

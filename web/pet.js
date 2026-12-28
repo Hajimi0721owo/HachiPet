@@ -372,9 +372,9 @@ function setBall(v) {
     brain.wake(); brain.rest = 0; brain.hug = 0; brain.home = false;
     ballSt = {}; grabBall = false;
     const side = body.F.x > W / 2 ? -1 : 1;
-    const x0 = Math.min(W - 140, Math.max(140, body.F.x + side * 170 * size));
+    const x0 = buddy ? W * .5 : Math.min(W - 140, Math.max(140, body.F.x + side * 170 * size));
     const y0 = Math.max(120, body.floor - body.dim.sitH * 1.9);
-    ball.spawn(x0, y0, side);
+    ball.spawn(x0, y0, buddy ? 1 : side);
     touchT = 14; happy = 1.2;
     fx.pow(x0, y0, 8, 'star', 120); sound.pop();
     ui.bubble('毛线球来啦！', buddy ? '两只会互相传球 · 可拖球甩抛或右键收起' : '点球抽射或按住甩抛 · 按 Esc / 右键收起', 3.0);
@@ -428,7 +428,7 @@ function sim(dt) {
     else if (!press && !skit && !soon) {
       happy = Math.max(happy, .25);
       chaseLaser(dt, body, fx, size, laser, laserSt, {
-        speed: 1,
+        speed: 1, partnerX: buddy?.body.F.x,
         onSkid: () => sound.blip(700, 380, .06, .06, 'triangle'),
         onPawHit: () => sound.pop(),
         onEmptyPaw: () => {
