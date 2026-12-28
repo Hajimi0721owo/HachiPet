@@ -8,7 +8,7 @@ extension App: NSMenuDelegate {
             ("陪我等 AI", "observe"),
             ("长度", ""), ("不变长", "PET.grow('none')"), ("一点点（你走开才长）", "PET.grow('little')"), ("随便长", "PET.grow('free')"), nil,
             ("出声", "PET.mute(PET.sound.on)"), nil,
-            ("原版", "PET.skin('anime')"), ("糖猫玩偶", "PET.skin('tang')"), ("人形", "PET.skin('human')"), ("龙娘", "PET.skin('gpt')"), ("龙娘（人形）", "PET.skin('gpt_human')"), ("大肥鱼", "PET.skin('fish')"), nil,
+            ("原版", "PET.skin('anime')"), ("糖猫玩偶", "PET.skin('tang')"), ("人形", "PET.skin('human')"), ("龙娘", "PET.skin('gpt')"), ("龙娘（人形）", "PET.skin('gpt_doll')"), ("龙娘（礼服）", "PET.skin('gpt_human')"), ("大肥鱼", "PET.skin('fish')"), nil,
             ("小只", "PET.setSize(0.75)"), ("刚好", "PET.setSize(1)"), ("大只", "PET.setSize(1.4)"), nil,
             ("叫她回来", "PET.home()"),
         ]
@@ -47,7 +47,7 @@ extension App: NSMenuDelegate {
     }
     func menuNeedsUpdate(_ m: NSMenu) {
         let yes = { (k: String) in self.state[k] as? Bool == true }, size = state["size"] as? Double ?? 1, skin = state["skin"] as? String ?? "anime", grow = state["grow"] as? String ?? "little"
-        let isDragon = skin == "gpt" || skin == "gpt_human"
+        let isDragon = skin == "gpt" || skin == "gpt_doll" || skin == "gpt_human"
         let eatLabel = isDragon ? "吃溏心蛋" : skin == "fish" ? "吃白米饭" : "吃小鱼干"
         if let sub = m.items.first(where: { $0.title == "小动作" })?.submenu {
             let can = state["acts"] as? [String]
@@ -80,7 +80,8 @@ extension App: NSMenuDelegate {
             case "糖猫玩偶": i.state = skin == "tang" ? .on : .off
             case "人形": i.state = skin == "human" ? .on : .off
             case "龙娘": i.state = skin == "gpt" ? .on : .off
-            case "龙娘（人形）": i.state = skin == "gpt_human" ? .on : .off
+            case "龙娘（人形）": i.state = skin == "gpt_doll" ? .on : .off
+            case "龙娘（礼服）": i.state = skin == "gpt_human" ? .on : .off
             case "大肥鱼": i.state = skin == "fish" ? .on : .off
             case "小只": i.state = size == 0.75 ? .on : .off
             case "刚好": i.state = size == 1 ? .on : .off

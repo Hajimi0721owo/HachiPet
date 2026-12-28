@@ -23,6 +23,7 @@ SKITS = {
     "tang": {"dance": []},
     "human": HUMAN_SKITS,
     "gpt": {"eat": FISH, "bath": ["bath_a", "bath_b"]},
+    "gpt_doll": HUMAN_SKITS,
     "gpt_human": HUMAN_SKITS,
     "fish": {
         "eat": FISH,
@@ -103,7 +104,7 @@ def stage_files(target):
     for voice_char in ("gpt", "fish"):
         assets.extend(f"voice/{voice_char}/{name}.m4a" for name in VOICE)
     for skin in SKITS:
-        poses = HUMAN if skin in ("human", "gpt_human") else POSES + (["sit_blink"] if skin != "tang" else [])
+        poses = HUMAN if skin in ("human", "gpt_doll", "gpt_human") else POSES + (["sit_blink"] if skin != "tang" else [])
         info = f"art/{skin}/art.json"
         cfg = json.loads(checked_file(WEB, info).read_text(encoding="utf-8"))
         if sorted(cfg["images"]) != sorted(poses):
