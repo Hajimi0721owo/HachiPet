@@ -21,6 +21,9 @@ def expected_files(platform):
         executable = base / "HachiPet.exe"
     else:
         executable = base / "MacOS/HachiPet"
+        helper = ROOT / "mac/hachiread.py"
+        check_path(helper)
+        expected[resources / helper.name] = helper.read_bytes()
         expected[base / "Info.plist"] = None
         expected[base / "_CodeSignature/CodeResources"] = None
     expected[executable] = None
