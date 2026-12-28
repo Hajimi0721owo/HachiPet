@@ -1,4 +1,4 @@
-// 逗猫棒（单摆）与抛零食小游戏（抛物线弹跳 + 可抓甩）
+// 逗猫棒（单摆）与抛零食小游戏（拖拽选角度/力度瞄准 + 虚线抛物线预览 + 弹跳物理）
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const SNACK_G = 1650;
 
@@ -21,54 +21,114 @@ export class Toy {
   }
 }
 
-// 抛出去的零食：复用 toy_fish 贴图的玩偶主体（裁掉绳子），支持落地弹跳、撞墙回弹、鼠标抓起来再甩
+// 抛出去的零食：先悬停待瞄准（ready）→ 按住向目标方向拖拽选角度与力度（aiming）→ 松手发射（flying）
 export class Snack {
   constructor(cfg, s) {
-    this.cfg = cfg; this.s = s * .76;
-    this.r = Math.max(22, (cfg.foot - cfg.ring) * this.s * .45);
-    this.on = false; this.held = false;
-    this.x = this.y = this.vx = this.vy = this.rot = this.vr = 0;
-    this.sq = 1; this.sqv = 0; this.bounces = 0; this.age = 0; this.sparkT = 0;
-    this.trail = [];
+    this.cfg = cfg; this.s = s * .78;
+    this.r = Math.max(24, (cfg.foot - cfg.ring) * this.s * .45);
+    this.mode = 'off'; // 'off' | 'ready' | 'aiming' | 'flying'
+    this.x = this.y = this.ax = this.ay = this.mx = this.my = 0;
+    this.vx = this.vy = this.rot = this.vr = 0;
+    this.sq = 1; this.sqv = 0; this.bounces = 0; this.age = 0; this.bobT = 0; this.sparkT = 0;
   }
-  launch(x, y, vx, vy) {
-    this.on = true; this.held = false; this.x = x; this.y = y; this.vx = vx; this.vy = vy;
-    this.rot = 0; this.vr = clamp(vx * .011, -11, 11) || 5;
-    this.sq = 1.2; this.sqv = 0; this.bounces = 0; this.age = 0; this.sparkT = 0; this.trail = [];
+  get on() { return this.mode !== 'off'; }
+  get ready() { return this.mode === 'ready'; }
+  get aiming() { return this.mode === 'aiming'; }
+  get flying() { return this.mode === 'flying'; }
+
+  // 悬停在指定位置等待玩家拖出方向和角度
+  spawn(x, y) {
+    this.mode = 'ready'; this.x = this.ax = this.mx = x; this.y = this.ay = this.my = y;
+    this.vx = this.vy = this.rot = this.vr = 0;
+    this.sq = 1.24; this.sqv = 0; this.bounces = 0; this.age = 0; this.bobT = 0; this.sparkT = 0;
   }
-  clear() { this.on = this.held = false; this.trail = []; }
-  hitBox() { const r = this.r * 1.25; return [this.x - r, this.y - r, r * 2, r * 2]; }
-  hit(x, y) { return this.on && Math.hypot(x - this.x, y - this.y) <= this.r * 1.3; }
-  grab(x, y, now) {
-    this.held = true; this.x = x; this.y = y; this.vx = this.vy = 0; this.vr = 0; this.sq = 1.12; this.age = 0;
-    this.trail = [[x, y, now]];
+  clear() { this.mode = 'off'; }
+  hitBox() { const r = this.r * (this.flying ? 1.3 : 1.65); return [this.x - r, this.y - r, r * 2, r * 2]; }
+  hit(x, y) { return this.on && Math.hypot(x - this.x, y - this.y) <= this.r * (this.flying ? 1.35 : 1.7); }
+
+  startAim(x, y) {
+    this.mode = 'aiming';
+    this.ax = this.x; this.ay = this.y;
+    this.mx = x; this.my = y;
+    this.vx = this.vy = this.vr = 0; this.sq = 1.12; this.age = 0;
   }
-  drag(x, y, now) {
-    if (!this.held) return;
-    this.x = x; this.y = y; this.age = 0;
-    this.trail.push([x, y, now]);
-    while (this.trail.length > 6 && now - this.trail[0][2] > .11) this.trail.shift();
+  moveAim(x, y) {
+    if (!this.aiming) return;
+    this.mx = x; this.my = y; this.age = 0;
+    const dx = this.mx - this.ax, dy = this.my - this.ay, d = Math.hypot(dx, dy);
+    // 零食本体往反方向微微回拉一点点，像蓄力弹簧一样有手感
+    const pull = Math.min(26, d * .12);
+    this.x = d > 1 ? this.ax - (dx / d) * pull : this.ax;
+    this.y = d > 1 ? this.ay - (dy / d) * pull : this.ay;
+    this.rot = d > 8 ? clamp(dx * .0025, -.55, .55) : 0;
   }
-  release(now) {
-    if (!this.held) return;
-    this.held = false; this.bounces = 0; this.age = 0;
-    const first = this.trail[0], last = this.trail[this.trail.length - 1];
-    const dt = first && last ? Math.max(.025, last[2] - first[2]) : .05;
-    if (first && last && now - last[2] < .14) {
-      this.vx = clamp((last[0] - first[0]) / dt, -1500, 1500);
-      this.vy = clamp((last[1] - first[1]) / dt, -1400, 900);
-    } else { this.vx = 0; this.vy = -220; }
-    this.vr = clamp(this.vx * .012, -13, 13);
-    this.trail = [];
+  // 计算当前拖拽对应的初速度、仰角（度）与力度（0..100）
+  aimVector(defaultDir = -1) {
+    const dx = this.mx - this.ax, dy = this.my - this.ay, d = Math.hypot(dx, dy);
+    if (d < 14) {
+      return { vx: defaultDir * 440, vy: -580, deg: 53, power: 40, dist: d };
+    }
+    const maxD = 380, p = clamp(d / maxD, .08, 1);
+    const speed = 260 + p * 1240;
+    const vx = (dx / d) * speed, vy = (dy / d) * speed;
+    const deg = Math.round(Math.atan2(-vy, Math.abs(vx)) * 180 / Math.PI);
+    return { vx, vy, deg, power: Math.round(p * 100), dist: d };
   }
+  fire(defaultDir = -1) {
+    if (!this.aiming) return false;
+    const { vx, vy } = this.aimVector(defaultDir);
+    this.mode = 'flying';
+    this.x = this.ax; this.y = this.ay;
+    this.vx = vx; this.vy = vy;
+    this.vr = clamp(vx * .011, -13, 13) || 5;
+    this.sq = 1.24; this.sqv = 0; this.bounces = 0; this.age = 0; this.sparkT = 0;
+    return true;
+  }
+
+  // 实时虚线抛物线预览点：返回 [[quad, alpha], ...] 和落点/末端坐标
+  previewDots(W, floor) {
+    if (!this.aiming) return { dots: [], tip: null };
+    const { vx, vy, dist } = this.aimVector();
+    if (dist < 14) return { dots: [], tip: null };
+    const dots = [], minX = this.r + 12, maxX = W - this.r - 12, lowY = floor - this.r * .9;
+    let x = this.ax, y = this.ay, cvx = vx, cvy = vy;
+    const stepDt = .016, emitEvery = 4, totalSteps = 72;
+    let tip = null;
+    for (let i = 1; i <= totalSteps; i++) {
+      cvy += SNACK_G * stepDt;
+      x += cvx * stepDt; y += cvy * stepDt;
+      if (x < minX) { x = minX; cvx = Math.abs(cvx) * .72; }
+      else if (x > maxX) { x = maxX; cvx = -Math.abs(cvx) * .72; }
+      if (y < this.r + 8) { y = this.r + 8; cvy = Math.abs(cvy) * .45; }
+      if (y >= lowY) {
+        const r = 10.5;
+        dots.push([[[[x - r, lowY - r, 0, 0], [x + r, lowY - r, 1, 0]], [[x - r, lowY + r, 0, 1], [x + r, lowY + r, 1, 1]]], .98]);
+        tip = [x, lowY]; break;
+      }
+      if (i % emitEvery === 0) {
+        const k = i / totalSteps, r = 8.5 * (1 - k * .52), a = .92 * (1 - k * .68);
+        dots.push([[[[x - r, y - r, 0, 0], [x + r, y - r, 1, 0]], [[x - r, y + r, 0, 1], [x + r, y + r, 1, 1]]], a]);
+        tip = [x, y];
+      }
+    }
+    return { dots, tip };
+  }
+
   // 返回事件数组（'bounce' | 'spark' | 'expire'）
   step(dt, W, floor) {
     const ev = [];
     if (!this.on) return ev;
     this.sqv += (-(this.sq - 1) * 260 - this.sqv * 14) * dt;
     this.sq = clamp(this.sq + this.sqv * dt, .68, 1.35);
-    if (this.held) return ev;
     this.age += dt;
+    if (this.ready) {
+      this.bobT += dt;
+      this.y = this.ay + Math.sin(this.bobT * 3.8) * 6;
+      this.rot = Math.sin(this.bobT * 2.2) * .12;
+      if (this.age > 28) { this.clear(); ev.push('expire'); }
+      return ev;
+    }
+    if (this.aiming) return ev;
     if (this.age > 18) { this.clear(); ev.push('expire'); return ev; }
     this.vy += SNACK_G * dt;
     this.x += this.vx * dt; this.y += this.vy * dt; this.rot += this.vr * dt;
