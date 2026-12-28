@@ -21,13 +21,13 @@ export class Toy {
   }
 }
 
-// 抛出去的零食：先悬停待瞄准（ready）→ 按住向目标方向拖拽选角度与力度（aiming）→ 松手发射（flying）
+// 抛出去的零食：先悬停待瞄准（ready）→ 像弹弓一样按住往后拉蓄力（aiming）→ 松手朝反方向发射（flying）
 export class Snack {
   constructor(cfg, s) {
     this.cfg = cfg; this.s = s * .78;
     this.r = Math.max(24, (cfg.foot - cfg.ring) * this.s * .45);
     this.mode = 'off'; // 'off' | 'ready' | 'aiming' | 'flying'
-    this.x = this.y = this.ax = this.ay = this.mx = this.my = 0;
+    this.x = this.y = this.ax = this.ay = this.mx = this.my = this.ox = this.oy = 0;
     this.vx = this.vy = this.rot = this.vr = 0;
     this.sq = 1; this.sqv = 0; this.bounces = 0; this.age = 0; this.bobT = 0; this.sparkT = 0;
   }
@@ -36,7 +36,7 @@ export class Snack {
   get aiming() { return this.mode === 'aiming'; }
   get flying() { return this.mode === 'flying'; }
 
-  // 悬停在指定位置等待玩家拖出方向和角度
+  // 悬停在指定位置等待玩家向后拉弓瞄准
   spawn(x, y) {
     this.mode = 'ready'; this.x = this.ax = this.mx = x; this.y = this.ay = this.my = y;
     this.vx = this.vy = this.rot = this.vr = 0;
@@ -49,26 +49,31 @@ export class Snack {
   startAim(x, y) {
     this.mode = 'aiming';
     this.ax = this.x; this.ay = this.y;
-    this.mx = x; this.my = y;
-    this.vx = this.vy = this.vr = 0; this.sq = 1.12; this.age = 0;
+    this.ox = x - this.x; this.oy = y - this.y;
+    this.mx = this.ax; this.my = this.ay;
+    this.vx = this.vy = this.vr = 0; this.sq = 1.04; this.sqv = 0; this.age = 0;
   }
-  moveAim(x, y) {
+  moveAim(x, y, W, floor) {
     if (!this.aiming) return;
-    this.mx = x; this.my = y; this.age = 0;
-    const dx = this.mx - this.ax, dy = this.my - this.ay, d = Math.hypot(dx, dy);
-    // 零食本体往反方向微微回拉一点点，像蓄力弹簧一样有手感
-    const pull = Math.min(26, d * .12);
-    this.x = d > 1 ? this.ax - (dx / d) * pull : this.ax;
-    this.y = d > 1 ? this.ay - (dy / d) * pull : this.ay;
-    this.rot = d > 8 ? clamp(dx * .0025, -.55, .55) : 0;
+    this.mx = x - this.ox; this.my = y - this.oy; this.age = 0;
+    const px = this.mx - this.ax, py = this.my - this.ay, d = Math.hypot(px, py);
+    // 愤怒的小鸟弹弓手感：零食跟着鼠标往后拉，蓄力越深压缩越明显
+    const pull = Math.min(58, d * .36);
+    let nx = d > 1 ? this.ax + (px / d) * pull : this.ax;
+    let ny = d > 1 ? this.ay + (py / d) * pull : this.ay;
+    if (W) nx = clamp(nx, this.r + 12, W - this.r - 12);
+    if (floor) ny = clamp(ny, this.r + 12, floor - this.r * .9);
+    this.x = nx; this.y = ny;
+    this.sq = 1 - Math.min(.16, (d / 220) * .16);
+    this.rot = d > 8 ? clamp(-px * .003, -.55, .55) : 0;
   }
-  // 计算当前拖拽对应的初速度、仰角（度）与力度（0..100）
+  // 计算当前后拉对应的反向发射初速度、仰角（度）与力度（0..100）
   aimVector(defaultDir = -1) {
-    const dx = this.mx - this.ax, dy = this.my - this.ay, d = Math.hypot(dx, dy);
+    const dx = this.ax - this.mx, dy = this.ay - this.my, d = Math.hypot(dx, dy);
     if (d < 14) {
       return { vx: defaultDir * 440, vy: -580, deg: 53, power: 40, dist: d };
     }
-    const maxD = 380, p = clamp(d / maxD, .08, 1);
+    const maxD = 220, p = clamp(d / maxD, .08, 1);
     const speed = 260 + p * 1240;
     const vx = (dx / d) * speed, vy = (dy / d) * speed;
     const deg = Math.round(Math.atan2(-vy, Math.abs(vx)) * 180 / Math.PI);
@@ -81,16 +86,22 @@ export class Snack {
     this.x = this.ax; this.y = this.ay;
     this.vx = vx; this.vy = vy;
     this.vr = clamp(vx * .011, -13, 13) || 5;
-    this.sq = 1.24; this.sqv = 0; this.bounces = 0; this.age = 0; this.sparkT = 0;
+    this.sq = 1.28; this.sqv = 0; this.bounces = 0; this.age = 0; this.sparkT = 0;
     return true;
   }
 
-  // 实时虚线抛物线预览点：返回 [[quad, alpha], ...] 和落点/末端坐标
+  // 实时弹弓拉绳 + 反向虚线抛物线预览点：返回 [[quad, alpha], ...] 和落点/末端坐标
   previewDots(W, floor) {
     if (!this.aiming) return { dots: [], tip: null };
     const { vx, vy, dist } = this.aimVector();
     if (dist < 14) return { dots: [], tip: null };
     const dots = [], minX = this.r + 12, maxX = W - this.r - 12, lowY = floor - this.r * .9;
+    const pushDot = (cx, cy, r, a) => dots.push([[[[cx - r, cy - r, 0, 0], [cx + r, cy - r, 1, 0]], [[cx - r, cy + r, 0, 1], [cx + r, cy + r, 1, 1]]], a]);
+    // 后拉皮筋虚点与发射锚点
+    if (Math.hypot(this.x - this.ax, this.y - this.ay) > 10) {
+      for (const t of [.3, .56, .8]) pushDot(this.x + (this.ax - this.x) * t, this.y + (this.ay - this.y) * t, 3.8, .48);
+      pushDot(this.ax, this.ay, 5.5, .62);
+    }
     let x = this.ax, y = this.ay, cvx = vx, cvy = vy;
     const stepDt = .016, emitEvery = 4, totalSteps = 72;
     let tip = null;
@@ -101,13 +112,12 @@ export class Snack {
       else if (x > maxX) { x = maxX; cvx = -Math.abs(cvx) * .72; }
       if (y < this.r + 8) { y = this.r + 8; cvy = Math.abs(cvy) * .45; }
       if (y >= lowY) {
-        const r = 10.5;
-        dots.push([[[[x - r, lowY - r, 0, 0], [x + r, lowY - r, 1, 0]], [[x - r, lowY + r, 0, 1], [x + r, lowY + r, 1, 1]]], .98]);
+        pushDot(x, lowY, 10.5, .98);
         tip = [x, lowY]; break;
       }
       if (i % emitEvery === 0) {
-        const k = i / totalSteps, r = 8.5 * (1 - k * .52), a = .92 * (1 - k * .68);
-        dots.push([[[[x - r, y - r, 0, 0], [x + r, y - r, 1, 0]], [[x - r, y + r, 0, 1], [x + r, y + r, 1, 1]]], a]);
+        const k = i / totalSteps, r = 8.5 * (1 - k * .52), a = .94 * (1 - k * .66);
+        pushDot(x, y, r, a);
         tip = [x, y];
       }
     }
@@ -118,6 +128,7 @@ export class Snack {
   step(dt, W, floor) {
     const ev = [];
     if (!this.on) return ev;
+    if (this.aiming) { this.age += dt; return ev; }
     this.sqv += (-(this.sq - 1) * 260 - this.sqv * 14) * dt;
     this.sq = clamp(this.sq + this.sqv * dt, .68, 1.35);
     this.age += dt;
@@ -128,7 +139,6 @@ export class Snack {
       if (this.age > 28) { this.clear(); ev.push('expire'); }
       return ev;
     }
-    if (this.aiming) return ev;
     if (this.age > 18) { this.clear(); ev.push('expire'); return ev; }
     this.vy += SNACK_G * dt;
     this.x += this.vx * dt; this.y += this.vy * dt; this.rot += this.vr * dt;

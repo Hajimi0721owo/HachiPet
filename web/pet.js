@@ -89,7 +89,7 @@ addEventListener('mousedown', e => {
 });
 addEventListener('mousemove', e => {
   mouse = { x: e.clientX, y: e.clientY };
-  if (grabSnack) { snack.moveAim(mouse.x, mouse.y); wake(); return; }
+  if (grabSnack) { snack.moveAim(mouse.x, mouse.y, W, body.floor); wake(); return; }
   const on = hit(mouse.x, mouse.y); document.body.classList.toggle('hover', on); if (on) hoverT = 1.5; if (toy.on || fx.soapy) wake();
   if (cfg.doll && on && !press && body.mode === 'sit' && !skit && !brain.asleep && !toy.on && doll.rub(mouse.x, e.timeStamp / 1000)) { fx.hearts(4); body.poke(); sound.say('shy_a', { gap: 4, force: true }); wake(); }      // 摸头
   if (!press) return;
@@ -177,12 +177,12 @@ function tossSnack() {
   if (body.act) body.sitDown();
   brain.wake(); brain.rest = 0; brain.hug = 0;
   const side = body.F.x > W / 2 ? -1 : 1;
-  const x0 = Math.min(W - 110, Math.max(110, body.F.x + side * 135 * size));
-  const y0 = Math.min(body.floor - 135, Math.max(130, body.floor - body.dim.sitH * 1.45));
+  const x0 = Math.min(W - 220, Math.max(220, body.F.x + side * 150 * size));
+  const y0 = Math.min(body.floor - 185, Math.max(150, body.floor - body.dim.sitH * 1.65));
   snack.spawn(x0, y0);
   grabSnack = false; snackHopT = .12; snackEatAt = 0; snackEatPending = false; touchT = 14; happy = 1.2;
   fx.pow(x0, y0, 6, 'spark', 85); sound.pop();
-  ui.bubble('按住零食拖方向！', '松手按角度抛出 · 右键取消', 3.4);
+  ui.bubble('按住零食往后拉！', '像弹弓一样瞄准，松手发射 · 右键取消', 3.4);
   wake();
 }
 function stepSnack(dt) {
@@ -320,14 +320,15 @@ function draw() {
 }
 function aimTag() {
   if (!snack.ready && !snack.aiming) return false;
-  const side = snack.x > W - 260 ? -1 : 1;
+  const tx = snack.aiming ? snack.ax : snack.x, ty = snack.aiming ? snack.ay : snack.y;
+  const side = tx > W - 260 ? -1 : 1;
   if (snack.ready) {
-    ui.tag(true, snack.x + side * (snack.r + 14), Math.max(20, snack.y - 34), side, ['按住 ', ['拖方向'], ' 瞄准抛出']);
+    ui.tag(true, tx + side * (snack.r + 14), Math.max(20, ty - 34), side, ['按住 ', ['往后拉'], ' 弹弓瞄准']);
     return true;
   }
   const { deg, power, dist } = snack.aimVector(body.F.x > W / 2 ? -1 : 1);
-  ui.tag(true, snack.x + side * (snack.r + 16), Math.max(20, snack.y - 38), side,
-    dist < 14 ? ['往任意方向拖 ', ['瞄准'], ' · 松手抛'] : ['仰角 ', [`${deg}°`], ` · 力度 ${power}%`]);
+  ui.tag(true, tx + side * (snack.r + 16), Math.max(20, ty - 42), side,
+    dist < 14 ? ['往反方向拉 ', ['蓄力瞄准'], ' · 松手抛'] : ['仰角 ', [`${deg}°`], ` · 力度 ${power}%`]);
   return true;
 }
 let lastCrew = '', crewT = 0;
@@ -408,7 +409,7 @@ window.PET = {
     crewT = 0;
     wake();
   },
-  agents(l) { brain.agents(l, Date.now() / 1000); }, pointer(x, y) { mouse = { x, y }; if (grabSnack) snack.moveAim(x, y); if (toy.on || grabSnack || fx.soapy || (body.grow && see)) wake(); },
+  agents(l) { brain.agents(l, Date.now() / 1000); }, pointer(x, y) { mouse = { x, y }; if (grabSnack) snack.moveAim(x, y, W, body.floor); if (toy.on || grabSnack || fx.soapy || (body.grow && see)) wake(); },
   setSize(v) { size = v; store.set('size', v); build(); state(); wake(); }, home() { if (body.mode === 'sit') { body.halt(); body.F.x = body.wall(W); body.F.y = H - 6; } wake(); }, skin,
   toy(v) { if (v) { sound.init(); snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false; toy.show(mouse.x < 0 ? W / 2 : mouse.x, mouse.y < 0 ? H / 2 : mouse.y); brain.rest = 0; } else toy.on = false; state(); wake(); },
   toss: tossSnack, get snackNow() { return snack; },
