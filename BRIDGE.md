@@ -24,7 +24,7 @@ Mac 用 `webkit.messageHandlers.pet`，Windows 用 `chrome.webview.postMessage`�
 | pointer(x,y) | 光标相对工作区的位置，可在窗口外 |
 | setSize、home、skin | 0.75、1 或 1.4 倍。坐着时回到右侧。原版用 anime，糖猫玩偶用 tang，人形用 human，龙娘用 gpt，龙娘（人形）用 gpt_doll，龙娘（礼服）用 gpt_human，大肥鱼用 fish |
 | act(name?) | 无参数随机挑选。只允许当前皮肤支持的动作，人形禁用长度和快进，跳舞只在糖猫可选 |
-| grow、toy、mute、demo | 长度用 none、little、free。玩具和静音用布尔值。快进使用模拟时钟 |
+| grow、toy、toss、mute、demo | 长度用 none、little、free。玩具和静音用布尔值。toss 抛出零食让桌宠追接。快进使用模拟时钟 |
 
 ## 陪我等 AI
 
@@ -44,4 +44,4 @@ Mac 用 `webkit.messageHandlers.pet`，Windows 用 `chrome.webview.postMessage`�
 
 Mac 另用系统电源断言、相关进程路径和键鼠空闲时长做估计。Windows 用 GetLastInputInfo。日常交互需要鼠标位置及按键状态，Mac 从系统窗口列表取边界和层级。普通模式没有屏幕抓取、剪贴板读取或键盘内容钩子。自测只使用自己构造的输入，Windows 图形自测还会检查临时测试底板上的像素。
 
-Web 本地存储使用 skin、size、muted、grow、best，并兼容旧键 alone。没有保存观察同意状态。Mac 的选屏信息与全屏避让偏好另存于偏好键 screen 与 hideInFullscreen。
+Web 本地存储使用 skin、size、muted、grow、best、snackBest、bubbleBest，并兼容旧键 alone。没有保存观察同意状态。Mac 的选屏信息与全屏避让偏好另存于偏好键 screen 与 hideInFullscreen。

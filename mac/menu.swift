@@ -4,7 +4,7 @@ import AppKit
 extension App: NSMenuDelegate {
     func buildMenu() {
         let rows: [(String, String)?] = [
-            ("拿出逗猫棒", "PET.toy(!PET.toyNow.on)"), ("快进看她变长", "PET.demo()"), ("小动作", ""), nil,
+            ("拿出逗猫棒", "PET.toy(!PET.toyNow.on)"), ("抛一条小鱼干", "PET.toss()"), ("快进看她变长", "PET.demo()"), ("小动作", ""), nil,
             ("陪我等 AI", "observe"),
             ("长度", ""), ("不变长", "PET.grow('none')"), ("一点点（你走开才长）", "PET.grow('little')"), ("随便长", "PET.grow('free')"), nil,
             ("出声", "PET.mute(PET.sound.on)"), nil,
@@ -59,10 +59,15 @@ extension App: NSMenuDelegate {
         }
         let long = state["long"] as? Bool ?? true; m.autoenablesItems = false        // 人形不会变长：和长度有关的几项灰掉
         let toyLabel = isDragon ? "逗龙棒" : skin == "fish" ? "逗鱼棒" : "逗猫棒"
+        let tossLabel = isDragon ? "抛一颗溏心蛋" : skin == "fish" ? "抛一碗白米饭" : "抛一条小鱼干"
         for i in m.items {
             if i.action == #selector(run(_:)) || i.title == "小动作" { i.isEnabled = ready }        // 她还没起来：要她做的事先灰着，退出一直能点
             if (i.representedObject as? String) == "PET.toy(!PET.toyNow.on)" {
                 i.title = yes("toy") ? "收起\(toyLabel)" : "拿出\(toyLabel)"
+                continue
+            }
+            if (i.representedObject as? String) == "PET.toss()" {
+                i.title = tossLabel
                 continue
             }
             switch i.title {

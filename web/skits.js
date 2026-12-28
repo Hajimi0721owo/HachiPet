@@ -34,7 +34,7 @@ export class Skit {
     if (say && !this.said && this.t >= say[0]) { this.said = true; ui.bubble(say[1].replaceAll('本喵', self), '', 1.8); }
     if (voice && !this.voiced && this.t >= voice[0]) { this.voiced = true; speak?.(voice[1]); }
     while (cues && this.cue < cues.length && this.t >= cues[this.cue][0]) { const n = cues[this.cue++][1]; cue?.(n); }
-    if (soap && this.t > soap[0] && this.t < soap[1] && (this.puff -= dt) < 0) { this.puff = .2 + Math.random() * .45; cue?.('soap'); }
+    if (soap && this.t > soap[0] && this.t < soap[1] && (this.puff -= dt) < 0) { this.puff = .13 + Math.random() * .25; cue?.('soap'); }
     if (foam && this.t > foam[0] && this.t < foam[1] && (this.puff -= dt) < 0) { this.puff = .16 + Math.random() * .3; this.foam.push({ x: (Math.random() - .5) * .8, y: .45 + Math.random() * .25, r: 3 + Math.random() * 6, v: 16 + Math.random() * 22, w: Math.random() * 6, t: 0, life: 1.4 + Math.random() * 1.6 }); }
     for (const f of this.foam) { f.t += dt; } this.foam = this.foam.filter(f => f.t < f.life);
     return this.t >= secs;

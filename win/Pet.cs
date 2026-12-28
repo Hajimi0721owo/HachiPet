@@ -620,6 +620,7 @@ namespace HachiPet
         private void BuildMenuItems()
         {
             var toy = Command("拿出逗猫棒", () => state.toy ? "PET.toy(false)" : "PET.toy(true)");
+            var toss = Command("抛一条小鱼干", () => "PET.toss()");
             var demo = Command("快进看她变长", () => "PET.demo()");
             var actions = ActionMenu();
             menu.Items.Add(actions);
@@ -650,7 +651,9 @@ namespace HachiPet
                 bool isDragon = state.skin == "gpt" || state.skin == "gpt_doll" || state.skin == "gpt_human";
                 string toyLabel = isDragon ? "逗龙棒" : state.skin == "fish" ? "逗鱼棒" : "逗猫棒";
                 string eatLabel = isDragon ? "吃溏心蛋" : state.skin == "fish" ? "吃白米饭" : "吃小鱼干";
+                string tossLabel = isDragon ? "抛一颗溏心蛋" : state.skin == "fish" ? "抛一碗白米饭" : "抛一条小鱼干";
                 toy.Text = state.toy ? "收起" + toyLabel : "拿出" + toyLabel;
+                toss.Text = tossLabel;
                 demo.Enabled = none.Enabled = little.Enabled = free.Enabled = state.@long ?? true;
                 foreach (ToolStripMenuItem action in actions.DropDownItems)
                 {
