@@ -9,19 +9,21 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
 CODE = "index.html acts.js body.js brain.js dance.js doll.js draw.js fx.js gl.js grow.js pet.js skins.js skits.js sound.js toy.js ui.js".split()
 FISH = ["eat_a", "eat_b", "eat_c"]
+HUMAN_SKITS = {
+    "eat": FISH,
+    "stretch": ["stretch"],
+    "spin": ["stand", "spin_a", "spin_b", "spin_c", "pose"],
+    "doze": ["doze", "startle"],
+    "game": ["game_a", "game_b"],
+    "magic": ["magic_a", "magic_b"],
+    "blow": ["blow"],
+}
 SKITS = {
     "anime": {"eat": FISH, "bath": ["bath_a", "bath_b"]},
     "tang": {"dance": []},
-    "human": {
-        "eat": FISH,
-        "stretch": ["stretch"],
-        "spin": ["stand", "spin_a", "spin_b", "spin_c", "pose"],
-        "doze": ["doze", "startle"],
-        "game": ["game_a", "game_b"],
-        "magic": ["magic_a", "magic_b"],
-        "blow": ["blow"],
-    },
+    "human": HUMAN_SKITS,
     "gpt": {"eat": FISH, "bath": ["bath_a", "bath_b"]},
+    "gpt_human": HUMAN_SKITS,
     "fish": {
         "eat": FISH,
         "bath": ["bath_a", "bath_b"],
@@ -101,7 +103,7 @@ def stage_files(target):
     for voice_char in ("gpt", "fish"):
         assets.extend(f"voice/{voice_char}/{name}.m4a" for name in VOICE)
     for skin in SKITS:
-        poses = HUMAN if skin == "human" else POSES + (["sit_blink"] if skin != "tang" else [])
+        poses = HUMAN if skin in ("human", "gpt_human") else POSES + (["sit_blink"] if skin != "tang" else [])
         info = f"art/{skin}/art.json"
         cfg = json.loads(checked_file(WEB, info).read_text(encoding="utf-8"))
         if sorted(cfg["images"]) != sorted(poses):

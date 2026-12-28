@@ -633,6 +633,7 @@ namespace HachiPet
             var tang = Command("糖猫玩偶", () => "PET.skin('tang')");
             var human = Command("人形", () => "PET.skin('human')");
             var gpt = Command("龙娘", () => "PET.skin('gpt')");
+            var gptHuman = Command("龙娘（人形）", () => "PET.skin('gpt_human')");
             var fish = Command("大肥鱼", () => "PET.skin('fish')");
             var sound = Command("出声", () => state.muted ? "PET.mute(false)" : "PET.mute(true)");
             menu.Items.Add(new ToolStripSeparator());
@@ -645,8 +646,9 @@ namespace HachiPet
             menu.Items.Add("退出", null, delegate { Close(); });
             syncMenu = delegate
             {
-                string toyLabel = state.skin == "gpt" ? "逗龙棒" : state.skin == "fish" ? "逗鱼棒" : "逗猫棒";
-                string eatLabel = state.skin == "gpt" ? "吃溏心蛋" : state.skin == "fish" ? "吃白米饭" : "吃小鱼干";
+                bool isDragon = state.skin == "gpt" || state.skin == "gpt_human";
+                string toyLabel = isDragon ? "逗龙棒" : state.skin == "fish" ? "逗鱼棒" : "逗猫棒";
+                string eatLabel = isDragon ? "吃溏心蛋" : state.skin == "fish" ? "吃白米饭" : "吃小鱼干";
                 toy.Text = state.toy ? "收起" + toyLabel : "拿出" + toyLabel;
                 demo.Enabled = none.Enabled = little.Enabled = free.Enabled = state.@long ?? true;
                 foreach (ToolStripMenuItem action in actions.DropDownItems)
@@ -663,6 +665,7 @@ namespace HachiPet
                 tang.Checked = state.skin == "tang";
                 human.Checked = state.skin == "human";
                 gpt.Checked = state.skin == "gpt";
+                gptHuman.Checked = state.skin == "gpt_human";
                 fish.Checked = state.skin == "fish";
                 sound.Checked = !state.muted;
                 small.Checked = state.size == 0.75;

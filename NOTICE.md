@@ -3,7 +3,7 @@
 | 随包内容 | 适用条款 |
 | --- | --- |
 | 项目自有程序、构建脚本和自写文档正文 | [MIT](LICENSE)，版权署名为 Hajimi0721owo 与贡献者。许可文本、第三方材料及下列素材各自保留其适用条款 |
-| v0.3.0 的原版、糖猫玩偶及社区贡献的 `web/art/gpt/`、`web/art/fish/` 美术 | [人物美术许可与署名](ARTWORK_LICENSE.md)及 [CC BY-NC-SA 4.0 正文](LICENSES/CC-BY-NC-SA-4.0.txt)。角色原案 @ZipZipPipe，大肥鱼原角色 @上善无形；`gpt`（17 张 PNG）与 `fish`（30 张 PNG，含全套互动小动作）由贡献者 `wpr114514` 改编制作 |
+| v0.3.0 的原版、糖猫玩偶及社区贡献的 `web/art/gpt/`、`web/art/gpt_human/`、`web/art/fish/` 美术 | [人物美术许可与署名](ARTWORK_LICENSE.md)及 [CC BY-NC-SA 4.0 正文](LICENSES/CC-BY-NC-SA-4.0.txt)。角色原案 @ZipZipPipe，大肥鱼原角色 @上善无形；`gpt`（17 张 PNG）、`gpt_human`（33 张 PNG，原设白龙礼服人形）与 `fish`（30 张 PNG，含全套互动小动作）由贡献者 `wpr114514` 改编制作 |
 | 新增人形、动作图与无配乐舞蹈 | [素材来源与权利范围](ARTWORK_LICENSE.md)。旧版美术的 CC 许可不自动覆盖新增素材 |
 | `web/voice/`、`web/voice/gpt/` 和 `web/voice/fish/` 中的 30 个 M4A | [哈基米桌宠语音使用许可](VOICE_LICENSE.md)。原版 10 条由工作室用 HachiMic 制作；`gpt` 与 `fish` 各 10 条由贡献者 `wpr114514` 使用本地 HachiMic 与 Qwen3-TTS VoiceDesign 纯文字原创设计合成 |
 | 交互音效 | 由项目自有 web/sound.js 在运行时生成。无外部采样包或背景音乐 |

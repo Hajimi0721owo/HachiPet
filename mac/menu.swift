@@ -8,7 +8,7 @@ extension App: NSMenuDelegate {
             ("陪我等 AI", "observe"),
             ("长度", ""), ("不变长", "PET.grow('none')"), ("一点点（你走开才长）", "PET.grow('little')"), ("随便长", "PET.grow('free')"), nil,
             ("出声", "PET.mute(PET.sound.on)"), nil,
-            ("原版", "PET.skin('anime')"), ("糖猫玩偶", "PET.skin('tang')"), ("人形", "PET.skin('human')"), ("龙娘", "PET.skin('gpt')"), ("大肥鱼", "PET.skin('fish')"), nil,
+            ("原版", "PET.skin('anime')"), ("糖猫玩偶", "PET.skin('tang')"), ("人形", "PET.skin('human')"), ("龙娘", "PET.skin('gpt')"), ("龙娘（人形）", "PET.skin('gpt_human')"), ("大肥鱼", "PET.skin('fish')"), nil,
             ("小只", "PET.setSize(0.75)"), ("刚好", "PET.setSize(1)"), ("大只", "PET.setSize(1.4)"), nil,
             ("叫她回来", "PET.home()"),
         ]
@@ -47,7 +47,8 @@ extension App: NSMenuDelegate {
     }
     func menuNeedsUpdate(_ m: NSMenu) {
         let yes = { (k: String) in self.state[k] as? Bool == true }, size = state["size"] as? Double ?? 1, skin = state["skin"] as? String ?? "anime", grow = state["grow"] as? String ?? "little"
-        let eatLabel = skin == "gpt" ? "吃溏心蛋" : skin == "fish" ? "吃白米饭" : "吃小鱼干"
+        let isDragon = skin == "gpt" || skin == "gpt_human"
+        let eatLabel = isDragon ? "吃溏心蛋" : skin == "fish" ? "吃白米饭" : "吃小鱼干"
         if let sub = m.items.first(where: { $0.title == "小动作" })?.submenu {
             let can = state["acts"] as? [String]
             for i in sub.items {
@@ -57,7 +58,7 @@ extension App: NSMenuDelegate {
             }
         }
         let long = state["long"] as? Bool ?? true; m.autoenablesItems = false        // 人形不会变长：和长度有关的几项灰掉
-        let toyLabel = skin == "gpt" ? "逗龙棒" : skin == "fish" ? "逗鱼棒" : "逗猫棒"
+        let toyLabel = isDragon ? "逗龙棒" : skin == "fish" ? "逗鱼棒" : "逗猫棒"
         for i in m.items {
             if i.action == #selector(run(_:)) || i.title == "小动作" { i.isEnabled = ready }        // 她还没起来：要她做的事先灰着，退出一直能点
             if (i.representedObject as? String) == "PET.toy(!PET.toyNow.on)" {
@@ -79,6 +80,7 @@ extension App: NSMenuDelegate {
             case "糖猫玩偶": i.state = skin == "tang" ? .on : .off
             case "人形": i.state = skin == "human" ? .on : .off
             case "龙娘": i.state = skin == "gpt" ? .on : .off
+            case "龙娘（人形）": i.state = skin == "gpt_human" ? .on : .off
             case "大肥鱼": i.state = skin == "fish" ? .on : .off
             case "小只": i.state = size == 0.75 ? .on : .off
             case "刚好": i.state = size == 1 ? .on : .off
