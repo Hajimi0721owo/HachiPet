@@ -30,9 +30,10 @@ fi
 contents="$app/Contents"
 mkdir -p "$contents/MacOS"
 python3 tools/stage.py "$contents/Resources/web"
+cp mac/hachiread.py "$contents/Resources/"
 swiftc -j 1 -O -target "$(uname -m)-apple-macosx13.0" -module-cache-path build/modules \
     -file-prefix-map "$PWD"=. -o "$contents/MacOS/HachiPet" \
-    mac/main.swift mac/startup.swift mac/agents.swift mac/scope.swift mac/hooks.swift mac/wait_menu.swift mac/menu.swift mac/presence.swift mac/screens.swift $flags
+    mac/main.swift mac/reader.swift mac/startup.swift mac/agents.swift mac/scope.swift mac/hooks.swift mac/wait_menu.swift mac/menu.swift mac/presence.swift mac/screens.swift $flags
 cat > "$contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>

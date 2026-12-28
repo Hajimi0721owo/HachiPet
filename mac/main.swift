@@ -30,11 +30,30 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     #if SELFTEST
     let watch = AgentWatch()
     let testing = true
+    var readerStopTests = 0
     #else
     let watch = AgentWatch(memory: .local())
     let testing = false
     #endif
     var waitMenu: WaitMenu?
+    lazy var reader = ReplyReader(program: Bundle.main.resourceURL!.appendingPathComponent("hachiread.py")) { [weak self] state in
+        // Only known UI states are allowed in the pet page. No message content.
+        if ["off", "ready", "preparing", "playing", "error"].contains(state) {
+            self?.js("window.PET?.reader('\(state)')")
+        }
+    }
+    func monitorSleep() {
+        // Revoke the lease on lock or sleep. Unlocking never re-enables speech.
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.screensDidSleepNotification, NSWorkspace.willSleepNotification,
+                     NSWorkspace.sessionDidResignActiveNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.reader.stop()
+            }
+        }
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.screenIsLocked"),
+                object: nil, queue: .main) { [weak self] _ in self?.reader.stop() }
+    }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -56,7 +75,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         if testing { win.alphaValue = 0 }
         win.orderFrontRegardless()
         loadPage()
-        if !testing { buildMenu(); poll() }
+        if !testing { monitorSleep(); buildMenu(); poll() }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.settle()
         }
@@ -96,6 +115,12 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
             rects = ((b["rects"] as? [[Double]]) ?? []).filter { $0.count == 4 }.map { CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) }
             track()
         case "want": wantPointer = b["pointer"] as? Bool ?? false; every = max(16, b["every"] as? Double ?? 16) / 1000; track()
+        case "stopReader":
+            #if SELFTEST
+            readerStopTests += 1
+            #else
+            reader.skip()
+            #endif
         case "state": state = b
         case "menu": menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
         case "failed": pageFailed()
@@ -115,7 +140,10 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
 
     func js(_ s: String) { web.evaluateJavaScript(s) }
 
-    func applicationWillTerminate(_ notification: Notification) { watch.shutdown() }
+    func applicationWillTerminate(_ notification: Notification) {
+        if !testing { reader.stop() }
+        watch.shutdown()
+    }
 
     func observationChanged(stopped: Source?) {
         if watch.empty {
@@ -140,6 +168,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     func refresh() {
         settle()
         checkFullscreen()
+        if hiddenByFull { reader.stop() }
         guard !watch.empty else { return }
         checkFilm()
         // Local nonblocking FIFOs. Keep delivery and menu actions in the same order.
