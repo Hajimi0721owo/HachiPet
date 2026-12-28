@@ -1,6 +1,6 @@
 # 外壳与本地页面
 
-Mac 用 WKWebView 加载 `pet://app/index.html`。Windows 把 `https://hachipet.example/` 映射到本地 web 文件夹，此域名仅作虚拟来源。两端限制主页面跳转和消息来源，页面内容安全策略限制脚本、图片和数据请求。没有 HTTP 服务、模型调用、账号登录或应用内更新器。这里描述的是本项目的代码行为，未对系统组件做网络抓包。
+Mac 用 WKWebView 加载 `pet://app/index.html`。Windows 把 `https://hachipet.example/` 映射到本地 web 文件夹，此域名仅作虚拟来源。两端限制主页面跳转和消息来源，页面内容安全策略限制脚本、图片和数据请求。桌宠页面只使用包内资源，不调用模型。这里描述的是本项目的代码行为，未对系统组件做网络抓包。
 
 ## 页面发给外壳
 
@@ -12,6 +12,7 @@ Mac 用 `webkit.messageHandlers.pet`，Windows 用 `chrome.webview.postMessage`�
 | hit | rects 是一组 [x,y,w,h]。决定接收鼠标的范围，工作时只盖住头部 |
 | want | pointer 和 every 表示是否需要持续传递光标及间隔毫秒数 |
 | menu | 在光标处显示菜单 |
+| stopReader | Mac 版在准备或播放朗读时收到桌宠上的左键点击，请求原生侧停止本次朗读。无附加字段 |
 | state | muted、toy、asleep、grow、size、skin、acts（当前小动作名列表）、long（能否变长）。follow 只表示允许自动变长，与钩子授权无关 |
 
 ## 外壳调用页面
@@ -25,10 +26,17 @@ Mac 用 `webkit.messageHandlers.pet`，Windows 用 `chrome.webview.postMessage`�
 | setSize、home、skin | 0.75、1 或 1.4 倍。坐着时回到右侧。原版用 anime，糖猫玩偶用 tang，人形用 human |
 | act(name?) | 无参数随机挑选。只允许当前皮肤支持的动作，人形禁用长度和快进，跳舞只在糖猫可选 |
 | grow、toy、mute、demo | 长度用 none、little、free。玩具和静音用布尔值。快进使用模拟时钟 |
+| reader(mode) | Mac 版的本地朗读状态。仅接受 `ready`、`preparing`、`playing`、`error`、`off` |
+
+## 本地朗读气泡
+
+页面仅接收状态，不接收回答原文、音频、路径或错误详情。朗读和「陪我等 AI」彼此独立，气泡不启用观察。未调用 `reader` 时，桌宠保持原有行为。
+
+`ready` 显示 3 秒开启提示。`preparing` 和 `playing` 期间，左键点桌宠可打断朗读，右键菜单仍可用。气泡随桌宠移动，鼠标可穿透。内置台词和音效暂时停播，菜单中的「出声」设置单独保留。结束或停止后原生侧发送 `off`，失败时发送 `error`，两者都会恢复原声设置。失败提示 5 秒后自动收起。
 
 ## 陪我等 AI
 
-首次默认全关。用户可按来源授权本次接收，或选择记住按请求配对。记住后重启仅开待配对入口。三家统一走 [Hooks 3 接入流程](GUIDE.md)，原生端和脚本均不访问聊天记录，无文件监听、尾读或补读。桌宠端没有常驻辅助程序。菜单勾选只表示允许接收。运行时钩子不写配置，不向客户端注入上下文。
+首次默认全关。用户可按来源授权本次接收，或选择记住按请求配对。记住后重启仅开待配对入口。三家统一走 [Hooks 3 接入流程](GUIDE.md)，这个功能不访问聊天记录。菜单勾选只表示允许接收。运行时钩子不写配置，不向客户端注入上下文。
 
 - 每个来源有独立入口。Mac 在个人 Library/Caches 中使用仅本人可读写的 FIFO，Windows 在登录会话内使用命名内存映射和互斥量。关闭时丢弃队列和计时，重开更换盐值。其他同用户进程仍可能模拟事件。
 - 尝试打开入口之后才消费标准输入。最多读 1 MiB 加一字节，超限整条放弃。在内存中把会话和轮次按入口盐值映射为 32 位十六进制代号。145 字节定长消息包含动作、匿名代号、Unix 微秒、可选进程号和创建时间、会话代号、附加代号、操作码及换行。只有 Antigravity 新一轮会沿直接启动链核对 agy，进程退出可静默撤下，存活本身不能开工或续时。原生端向页面另发随机编号。
@@ -45,3 +53,25 @@ Mac 用 `webkit.messageHandlers.pet`，Windows 用 `chrome.webview.postMessage`�
 Mac 另用系统电源断言、相关进程路径和键鼠空闲时长做估计。Windows 用 GetLastInputInfo。日常交互需要鼠标位置及按键状态，Mac 从系统窗口列表取边界和层级。普通模式没有屏幕抓取、剪贴板读取或键盘内容钩子。自测只使用自己构造的输入，Windows 图形自测还会检查临时测试底板上的像素。
 
 Web 本地存储使用 skin、size、muted、grow、best，并兼容旧键 alone。没有保存观察同意状态。Mac 的选屏信息另存于偏好键 screen。
+
+## HachiRead
+
+**仅 macOS，实验功能，默认关闭。** 只在可信、非敏感的单个 Codex 项目中试用。旁人能听见，标记和过滤都不能保证排除隐私。Windows 不提供朗读菜单，不调用 `reader`，忽略 `stopReader`。本功能独立于「陪我等 AI」，不复用或扩大它的授权。
+
+1. 使用已运行的 [HachiMic v0.4.0](https://github.com/Hajimi0721owo/HachiMic/tree/v0.4.0) 工作室、默认数据目录和端口、随附音色及系统 Python 3.9+。按[哈基麦的说明](https://github.com/Hajimi0721owo/HachiMic/blob/v0.4.0/docs/codex-voice.md)仅为目标项目手动配置并审查 Codex Stop 钩子（`examples/codex_voice.py event`）。保留原有钩子。这里由桌宠接替前台程序，**不要再启动 `listen`**。
+2. 右键勾选「启用回复朗读」。先选可信的工作室源码中的 `examples/codex_voice.py`，再选 Codex 工作目录，输入在客户端核对过的当前会话 ID。无法确认就取消。助手会导入所选工作室的 Python 客户端代码，不要选择陌生的目录。
+3. 点击「本次开启」，看到开启提示后，让该会话以「朗读：今天阳光很好。」这样的单行短答结束。工作室只接收通过现有规则的带标记短答，最多 240 字。未配置钩子、目录或会话不匹配、繁忙等情况可能没有声音。开启提示只表示工作室接受了授权。
+4. 左键点桌宠或选择「停止本次朗读」，只跳过当前这句。取消勾选、隐藏、锁屏、休眠或退出会结束授权。授权最长 15 分钟，重新启用需再次选择。彻底停用时还要移除自己添加的 Stop 命令。
+
+仅在确认后运行包内 `hachiread.py`。原生侧按哈基麦协议对目录和会话 ID 求摘要，经匿名管道传给助手，不把原文、标识或摘要写进启动参数。Stop 钩子把符合授权的文本直接送到本机哈基麦。助手只使用工作室的 `reading` 接口，不启动服务，不读聊天日志，不修改 AI 配置，不保存授权。未收到心跳时会关闭播放。
+
+采用整句检查模式。工作室完成检查后，助手验证原始 PCM 的长度和时长，交给原生播放器。网页只见固定状态。「准备朗读」从取音开始，模型合成期间可能仍然安静。打断会清空原生队列，丢弃本句已在管道中的数据，确认结束后再接收下一句。哈基麦的临时任务留在内存，不写入配音历史。
+
+在 Mac 项目根目录用合成输入验证，不需要启动工作室、授权真实会话或外放声音。
+
+```sh
+python3 -I -S -B tools/test_hachiread.py
+sh mac/build.sh --test
+mkdir -p build/checks
+"build/test/哈基米桌宠.app/Contents/MacOS/HachiPet" --selftest "$PWD/build/checks" reader
+```
