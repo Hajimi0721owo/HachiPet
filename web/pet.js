@@ -140,7 +140,7 @@ const up = e => {
   if (grabBuddy && buddy) {
     grabBuddy = false;
     document.body.classList.remove('grabbing');
-    buddy.onUp(e.type === 'mouseup');
+    buddy.onUp(e.type === 'mouseup', body.F.x);
     wake(); return;
   }
   if (!press) return;
@@ -257,6 +257,7 @@ function stepSnack(dt) {
     fx.mark('angry', 48, 18, 1.5, 16);
     if (cfg.doll) doll.feel('pout', 2.0);
     ui.bubble('竟然被抢走了！', `哼，下次一定归${mainSelf}！`, 2.4);
+    if (cfg.meta?.voice !== false) sound.sayFrom(cfg.meta?.voiceDir, cfg.meta?.voiceExtra, 'lose_a', { fallback: ['pout_a', 'poke_a'], gap: 2, queue: true });
     return;
   }
   const { air, cx, cy } = mainHit;
@@ -275,9 +276,12 @@ function stepSnack(dt) {
     fx.hearts(4); fx.pow(cx, cy, 8, 'spark', 125);
     ui.bubble(buddy ? '抢先接住啦！' : '接住啦！', sub, 2.3);
   }
-  if (buddy) buddy.onLostSnack(mainName);
+  if (buddy) {
+    if (cfg.meta?.voice !== false) sound.sayFrom(cfg.meta?.voiceDir, cfg.meta?.voiceExtra, 'win_a', { fallback: 'hug_a', gap: 2, force: true });
+    buddy.onLostSnack(mainName);
+  }
   if (cfg.skits?.eat) { snackEatPending = true; snackEatAt = .45; }
-  else { brain.hug = 4; sound.say('hug_a', { force: true }); }
+  else { brain.hug = 4; if (!buddy) sound.say('hug_a', { force: true }); }
 }
 function stepBubbleGame(dt) {
   const blowing = skit?.name === 'blow' || buddy?.skit?.name === 'blow';
@@ -309,7 +313,11 @@ function stepBubbleGame(dt) {
 const ratio = () => body.size / body.dim.nat;
 function sim(dt) {
   brain.step(dt, body, toy, paw()); if (brain.cheer) { happy = brain.cheer; brain.cheer = 0; if (cfg.doll) { doll.cheer = 2.3; fx.confetti(body.F.x, headTop()); } }
-  const speakSkit = name => { if (touchT > 0) sound.say(name, { gap: 2, force: true }); };
+  const speakSkit = name => {
+    if (touchT <= 0) return;
+    if (name === 'eat_a' && buddy && cfg.meta?.voice !== false) sound.sayFrom(cfg.meta?.voiceDir, cfg.meta?.voiceExtra, name, { gap: 2, queue: true });
+    else sound.say(name, { gap: 2, force: true });
+  };
   if (skit && (body.mode !== 'sit' || body.pull?.slip || toy.on || brain.secs !== null || skit.step(dt, body, ui, cue, cfg.meta?.self || '本喵', speakSkit))) endSkit();       // 被拎起来、被推着走、来活了：不演了
   if (soon && (body.mode !== 'sit' || press || body.planted)) { if (!press && body.play(soon.name, soon.to)) brain.home = true; soon = null; brain.busy = false; }
   if (brain.wants) { const n = pick(brain.wants); brain.wants = null; if (n) act(n); }
@@ -324,7 +332,8 @@ function sim(dt) {
       toy, snack, mainBody: body, mainCfg: cfg, mainBusy,
       onCuddle([big, small]) {
         happy = Math.max(happy, 2.4); body.poke(); fx.hearts(3);
-        if (!ui.busy) ui.bubble(big, small, 3.0);
+        if (!ui.busy) ui.bubble(big, small, 3.2);
+        if (cfg.meta?.voice !== false) sound.sayFrom(cfg.meta?.voiceDir, cfg.meta?.voiceExtra, 'cuddle_a', { fallback: 'hug_a', gap: 4, force: true });
       },
     });
   }

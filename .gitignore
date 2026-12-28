@@ -90,6 +90,10 @@ review-*.txt
 !/web/voice/gpt/pout_a.m4a
 !/web/voice/gpt/dizzy_a.m4a
 !/web/voice/gpt/hide_a.m4a
+!/web/voice/gpt/visit_a.m4a
+!/web/voice/gpt/win_a.m4a
+!/web/voice/gpt/lose_a.m4a
+!/web/voice/gpt/cuddle_a.m4a
 !/web/voice/fish/done_a.m4a
 !/web/voice/fish/done_b.m4a
 !/web/voice/fish/long_a.m4a
@@ -108,6 +112,10 @@ review-*.txt
 !/web/voice/fish/game_a.m4a
 !/web/voice/fish/magic_a.m4a
 !/web/voice/fish/blow_a.m4a
+!/web/voice/fish/visit_a.m4a
+!/web/voice/fish/win_a.m4a
+!/web/voice/fish/lose_a.m4a
+!/web/voice/fish/cuddle_a.m4a
 /art/
 /skins/
 /voice/

@@ -1,5 +1,7 @@
 const SKIT_VOICES = ['eat_a', 'bath_a', 'stretch_a', 'spin_a', 'doze_a', 'game_a', 'magic_a', 'blow_a'];
-const DOLL_VOICES = [...SKIT_VOICES, 'shy_a', 'pout_a', 'dizzy_a', 'hide_a'];
+const BUDDY_VOICES = ['visit_a', 'win_a', 'lose_a', 'cuddle_a'];
+const FISH_VOICES = [...SKIT_VOICES, ...BUDDY_VOICES];
+const DOLL_VOICES = [...SKIT_VOICES, 'shy_a', 'pout_a', 'dizzy_a', 'hide_a', ...BUDDY_VOICES];
 export const SKINS = ['anime', 'tang', 'human', 'gpt', 'gpt_doll', 'gpt_human', 'fish'];   // 原版 / 糖猫 / 人形 / 龙娘 / 龙娘（人形） / 龙娘（礼服） / 大肥鱼
 export const SKIN_META = {
   anime: { name: '原版', self: '本喵', toyName: '逗猫棒', catchMsg: '抓到大肥鱼了！', voiceDir: 'voice' },
@@ -8,7 +10,7 @@ export const SKIN_META = {
   gpt: { name: '龙娘', self: '本龙', toyName: '逗龙棒', catchMsg: '抓到溏心蛋了！', voiceDir: 'voice/gpt', voiceExtra: DOLL_VOICES },
   gpt_doll: { name: '龙娘（人形）', self: '本龙', toyName: '逗龙棒', catchMsg: '抓到溏心蛋了！', voiceDir: 'voice/gpt', voiceExtra: DOLL_VOICES },
   gpt_human: { name: '龙娘（礼服）', self: '本龙', toyName: '逗龙棒', catchMsg: '抓到溏心蛋了！', voiceDir: 'voice/gpt', voiceExtra: DOLL_VOICES },
-  fish: { name: '大肥鱼', self: '本鱼', toyName: '逗鱼棒', catchMsg: '抓到白米饭了！', voiceDir: 'voice/fish', voiceExtra: SKIT_VOICES },
+  fish: { name: '大肥鱼', self: '本鱼', toyName: '逗鱼棒', catchMsg: '抓到白米饭了！', voiceDir: 'voice/fish', voiceExtra: FISH_VOICES },
 };
 const image = (skin, n) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error(`缺图 ${skin}/${n}`)); i.src = `art/${skin}/${n}.png`; });
 

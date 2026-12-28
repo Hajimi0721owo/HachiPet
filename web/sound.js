@@ -3,9 +3,10 @@ const LINES = ['done_a', 'done_b', 'long_a', 'hang_a', 'pop_a', 'pop_b', 'panic_
 const WAIT = { line: 1000, blip: 250 };          // 正常休眠后的唤醒宽限，毫秒
 const STALL = 150, MOST = 3;
 const FUSS = { gap: 12, own: 40 };
-const bufsByDir = { voice: {} }, loadedKeys = new Set(), said = {}, last = {};
+const bufsByDir = { voice: {} }, loadedKeys = new Set(), loadingByKey = new Map(), said = {}, last = {};
 const effects = new Set(), tails = new Set();
 let ctx, out, on = true, voiceOn = true, voiceDir = 'voice', extraLines = [], voice = null, nextAt = 0;
+let queued = null, queueTimer = null, awaitingLine = 0;
 const curBufs = () => (bufsByDir[voiceDir] ??= {});
 let pending = [], wakeAt = null, resuming = false, napTimer, normalSleep = true;
 let timer, clock, clockAt, frozenAt;
@@ -13,7 +14,23 @@ let timer, clock, clockAt, frozenAt;
 const hasLong = report => [...report.values()].some(Boolean);
 const audible = () => on && !globalThis.document?.hidden;
 
+function clearQueue() {
+  queued = null;
+  clearTimeout(queueTimer);
+  queueTimer = null;
+}
+function flushQueue() {
+  if (!queued || !audible()) { clearQueue(); return; }
+  const next = queued;
+  queued = null;
+  clearTimeout(queueTimer);
+  queueTimer = setTimeout(() => {
+    queueTimer = null;
+    if (audible() && !voice) sound.sayFrom(next.dir, next.extra, next.names, { ...next.opts, force: true, queue: false });
+  }, 180);
+}
 function cancel(interactionsOnly = false) {
+  clearQueue();
   pending = interactionsOnly ? pending.filter(item => item.report) : [];
   for (const tail of tails) clearTimeout(tail);
   tails.clear();
@@ -113,11 +130,13 @@ function loadDir(dir, extra = []) {
     const key = `${dir}/${name}`;
     if (loadedKeys.has(key)) continue;
     loadedKeys.add(key);
-    fetch(`${dir}/${name}.m4a`)
+    const p = fetch(`${dir}/${name}.m4a`)
       .then(response => response.ok ? response.arrayBuffer() : Promise.reject(name))
       .then(data => ctx.decodeAudioData(data))
-      .then(buffer => { bag[name] = buffer; })
-      .catch(() => console.warn('缺台词', dir, name));
+      .then(buffer => { bag[name] = buffer; return buffer; })
+      .catch(() => { console.warn('缺台词', dir, name); return null; })
+      .finally(() => { loadingByKey.delete(key); });
+    loadingByKey.set(key, p);
   }
 }
 function ready(gesture = false) {
@@ -156,6 +175,7 @@ function tone(f0, f1, dur, vol, type) {
 }
 
 function dropLines() {
+  clearQueue();
   pending = pending.filter(item => item.kind !== 'line');
   if (voice) {
     voice.node.stop();
@@ -183,7 +203,8 @@ export const sound = {
     if (ctx) loadDir(voiceDir, extraLines);
   },
   preload(dir, extra = []) {
-    if (!ctx) return;
+    if (!on) return;
+    ready(true);
     loadDir(dir || 'voice', Array.isArray(extra) ? extra : []);
   },
   get state() { return ctx?.state; },
@@ -231,7 +252,7 @@ export const sound = {
       const node = ctx.createBufferSource();
       node.buffer = bag[name];
       node.connect(out);
-      node.onended = () => { if (voice?.node === node) voice = null; };
+      node.onended = () => { if (voice?.node === node) { voice = null; flushQueue(); } };
       node.start();
       voice = { node, report, long: name === 'long_a' };
       const start = performance.now() / 1000;
@@ -241,17 +262,53 @@ export const sound = {
       onStart?.();
     }, report);
   },
-  // 用指定角色的语音包说话（双宠同屏时让搭档用自己的声线，不切换主宠语音目录）
-  sayFrom(dir, extra, names, { gap = 5, force = false, own = 0 } = {}) {
+  // 用指定角色的语音包说话（支持等待首次异步解码完成 + 双宠一唱一和顺序接话）
+  sayFrom(dir, extra, names, { gap = 4, force = false, own = 0, fallback = null, queue = false } = {}) {
     if (!audible()) return false;
-    const reqDir = dir || 'voice', wall = performance.now(), key = `${reqDir}:${names}`;
-    if (!force && (voice || pending.some(item => item.kind === 'line' && wall < item.until) ||
+    const reqDir = dir || 'voice', ext = Array.isArray(extra) ? extra : [];
+    const wall = performance.now(), key = `${reqDir}:${names}`;
+    ready(true);
+    loadDir(reqDir, ext);
+    if (force && !queue) clearQueue();
+    if (queue && (voice || awaitingLine > 0 || pending.some(item => item.kind === 'line' && wall < item.until))) {
+      queued = { dir: reqDir, extra: ext, names, opts: { gap, own, fallback } };
+      return true;
+    }
+    if (!force && !queue && (voice || awaitingLine > 0 || pending.some(item => item.kind === 'line' && wall < item.until) ||
         wall / 1000 < Math.max(nextAt, said[key] ?? 0))) return false;
-    ready();
-    loadDir(reqDir, Array.isArray(extra) ? extra : []);
     const bag = (bufsByDir[reqDir] ??= {});
-    const alternate = own && Array.isArray(names) && names.length > 1;
-    const choices = [].concat(names).filter(name => bag[name] && (!alternate || name !== last[key]));
+    const primary = [].concat(names), fb = fallback ? [].concat(fallback) : [];
+    const pickFrom = list => {
+      const alternate = own && list.length > 1;
+      return list.filter(name => bag[name] && (!alternate || name !== last[key]));
+    };
+    const waiting = primary.map(n => loadingByKey.get(`${reqDir}/${n}`)).filter(Boolean);
+    let choices = pickFrom(primary);
+    if (!choices.length && waiting.length) {
+      // 首次召唤搭档时音频还在解码，等解码完立即补播（最多等 2.5 秒）
+      const deadline = wall + 2500;
+      awaitingLine++;
+      Promise.all(waiting).finally(() => { awaitingLine = Math.max(0, awaitingLine - 1); }).then(() => {
+        if (performance.now() < deadline && audible()) {
+          this.sayFrom(reqDir, ext, names, { gap, force, own, fallback, queue });
+        }
+      });
+      return true;
+    }
+    if (!choices.length && fb.length) {
+      const fbWaiting = fb.map(n => loadingByKey.get(`${reqDir}/${n}`)).filter(Boolean);
+      choices = pickFrom(fb);
+      if (!choices.length && fbWaiting.length) {
+        const deadline = wall + 2500;
+        awaitingLine++;
+        Promise.all(fbWaiting).finally(() => { awaitingLine = Math.max(0, awaitingLine - 1); }).then(() => {
+          if (performance.now() < deadline && audible()) {
+            this.sayFrom(reqDir, ext, fb, { gap, force, own, queue });
+          }
+        });
+        return true;
+      }
+    }
     if (!choices.length) return false;
     const selected = choices[Math.floor(Math.random() * choices.length)];
     return request('line', () => {
@@ -260,11 +317,11 @@ export const sound = {
       const node = ctx.createBufferSource();
       node.buffer = bag[selected];
       node.connect(out);
-      node.onended = () => { if (voice?.node === node) voice = null; };
+      node.onended = () => { if (voice?.node === node) { voice = null; flushQueue(); } };
       node.start();
       voice = { node, report: null, long: false };
       const start = performance.now() / 1000;
-      if (alternate) last[key] = selected;
+      if (own && choices.length > 1) last[key] = selected;
       nextAt = start + node.buffer.duration + gap;
       if (own) said[key] = start + own;
     }, false);

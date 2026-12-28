@@ -54,7 +54,7 @@ export class Buddy {
     this.body.F.vy = -340; this.body.F.y = this.body.floor - 16; this.body.qv = 2.6;
     this.fx.hearts(3); this.fx.dust(this.body.F.x, this.body.floor, 6);
     ui.bubble2(`${this.name}来串门啦！`, '抛零食可以跟她抢着接哦', 3.0);
-    this.say('wake_a', { gap: 2, force: true });
+    this.say('visit_a', { fallback: 'wake_a', gap: 2, force: true });
   }
 
   get self() { return this.cfg.meta?.self || '本喵'; }
@@ -204,10 +204,14 @@ export class Buddy {
     this.body.drag(x, y);
     return true;
   }
-  onUp(isMouseUp) {
+  onUp(isMouseUp, mainX) {
     if (!this.press) return false;
     const moved = this.press.moved;
     this.press = null; this.body.release();
+    // 亲手把搭档放到主宠旁边：2 秒后就能触发一次贴贴互动对话
+    if (moved && mainX !== undefined && Math.abs(this.body.F.x - mainX) < 165 * this.size) {
+      this.socialT = Math.min(this.socialT, 2.0);
+    }
     if (!moved && this.body.mode === 'sit') {
       this.happy = 1.6; this.body.poke(); this.touchT = 6;
       let spoke = false;
@@ -235,7 +239,7 @@ export class Buddy {
     ];
     const [big, small] = pick(lines);
     ui.bubble2(big, small, 2.5);
-    this.say(['pout_a', 'poke_a'], { gap: 4 });
+    this.say('lose_a', { fallback: ['pout_a', 'poke_a'], gap: 2, queue: true });
   }
   onWonSnack(air, cx, cy, scoreText) {
     this.happy = 2.2; this.touchT = 12; sound.pop();
@@ -248,8 +252,9 @@ export class Buddy {
       this.fx.pow(cx, cy, 8, 'spark', 125);
       ui.bubble2(`${this.name}抢到啦！`, scoreText, 2.5);
     }
+    this.say('win_a', { fallback: 'hug_a', gap: 2, force: true });
     if (this.cfg.skits?.eat) { this.eatPending = true; this.eatAt = .45; }
-    else { this.hug = 3.8; this.say('hug_a', { gap: 2, force: true }); }
+    else { this.hug = 3.8; }
   }
 
   stepBody(dt) { this.body.step(dt); }
@@ -316,7 +321,7 @@ export class Buddy {
     if (b.sliding) this.happy = Math.max(this.happy, .25);
     if (b.mode === 'held' && !this.cfg.doll && this.ratio() > 2.05) this.say('panic_a', { gap: 12, own: 40 });
 
-    const speakSkit = name => { if (!this.skit?.silent && this.touchT > 0) this.say(name, { gap: 2, force: true }); };
+    const speakSkit = name => { if (!this.skit?.silent && this.touchT > 0) this.say(name, { gap: 2, force: name !== 'eat_a', queue: name === 'eat_a' }); };
     if (this.skit && (b.mode !== 'sit' || b.pull?.slip || toy.on || snack.flying || this.skit.step(dt, b, buddyUi, (n, i) => this.cue(n, i), this.self, speakSkit))) {
       this.endSkit();
     }
@@ -356,8 +361,9 @@ export class Buddy {
         this.socialT = 26 + Math.random() * 20;
         this.happy = 2.4; b.poke(); this.fx.hearts(3);
         const [mLines, bLines] = pairLines(mainCfg.meta, this.cfg.meta);
-        ui.bubble2(bLines[0], bLines[1], 3.0);
+        ui.bubble2(bLines[0], bLines[1], 3.2);
         onCuddle?.(mLines);
+        this.say('cuddle_a', { fallback: 'hug_a', gap: 4, queue: true });
       }
     }
 
