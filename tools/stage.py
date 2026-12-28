@@ -47,6 +47,11 @@ SKITS = {
     },
 }
 VOICE = "done_a done_b long_a hang_a pop_a pop_b panic_a hug_a wake_a poke_a".split()
+VOICE_SKIT = "eat_a bath_a stretch_a spin_a doze_a game_a magic_a blow_a".split()
+VOICE_EXTRA = {
+    "gpt": VOICE_SKIT + "shy_a pout_a dizzy_a hide_a".split(),
+    "fish": VOICE_SKIT,
+}
 POSES = "hang noodle_free noodle_held noodle_panic noodle_reach noodle_work sit sit_happy sit_hug sit_sleep toy_fish".split()
 HUMAN = "dizzy held_a held_b hide lazy_a lazy_b pout reach shy sit sit_blink sit_happy sit_hug sit_sleep stand startle toy_fish work_a work_b".split()      # 人形不变长，没有长条图
 DOCUMENTS = [
@@ -112,7 +117,7 @@ def dance_files():
 def stage_files(target):
     assets = CODE + [f"voice/{name}.m4a" for name in VOICE]
     for voice_char in ("gpt", "fish"):
-        assets.extend(f"voice/{voice_char}/{name}.m4a" for name in VOICE)
+        assets.extend(f"voice/{voice_char}/{name}.m4a" for name in VOICE + VOICE_EXTRA[voice_char])
     for skin in SKITS:
         poses = HUMAN if skin in ("human", "gpt_doll", "gpt_human") else POSES + (["sit_blink"] if skin != "tang" else [])
         info = f"art/{skin}/art.json"

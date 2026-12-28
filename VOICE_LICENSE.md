@@ -4,21 +4,28 @@
 
 ## 适用的语音文件
 
-本许可适用于以下三套共 30 个 M4A 成品语音文件，以及安装包中的相同录音，以下统称“本素材”。在我们各自有权许可的范围内，授予你全球、非独占、免许可费的使用许可，期限为相关权利的法定保护期。
+本许可适用于以下三套共 50 个 M4A 成品语音文件，以及安装包中的相同录音，以下统称“本素材”。在我们各自有权许可的范围内，授予你全球、非独占、免许可费的使用许可，期限为相关权利的法定保护期。
 
 | 角色目录 | 制作方与来源 | 数量与文件 |
 | --- | --- | --- |
 | `web/voice/`（哈基米原版 / 糖猫） | 工作室使用 [HachiMic](https://github.com/Hajimi0721owo/HachiMic) 与 Qwen3-TTS VoiceDesign 根据文字描述设计合成 | 10 个 M4A |
-| `web/voice/gpt/`（龙娘） | 社区贡献者 `wpr114514` 使用本地 [HachiMic](https://github.com/Hajimi0721owo/HachiMic) 运行时与 Qwen3-TTS VoiceDesign 根据文字描述原创设计种子音色并合成，未复刻任何第三方人声或录音 | 10 个 M4A |
-| `web/voice/fish/`（大肥鱼） | 社区贡献者 `wpr114514` 使用本地 [HachiMic](https://github.com/Hajimi0721owo/HachiMic) 运行时与 Qwen3-TTS VoiceDesign 根据文字描述原创设计种子音色并合成，未复刻任何第三方人声或录音 | 10 个 M4A |
+| `web/voice/gpt/`（龙娘 / 龙娘人形 / 龙娘礼服） | 社区贡献者 `wpr114514` 使用本地 [HachiMic](https://github.com/Hajimi0721owo/HachiMic) 运行时与 Qwen3-TTS VoiceDesign 根据文字描述原创设计种子音色并合成，未复刻任何第三方人声或录音 | 22 个 M4A |
+| `web/voice/fish/`（大肥鱼） | 社区贡献者 `wpr114514` 使用本地 [HachiMic](https://github.com/Hajimi0721owo/HachiMic) 运行时与 Qwen3-TTS VoiceDesign 根据文字描述原创设计种子音色并合成，未复刻任何第三方人声或录音 | 18 个 M4A |
 
-每套目录均包含以下十个场景文件：
+基础十个场景文件（三套目录均包含）：
 
 | 使用场景 | 文件 |
 | --- | --- |
 | 报告任务结束 | `done_a.m4a`、`done_b.m4a`、`long_a.m4a` |
 | 倒挂与拉伸 | `hang_a.m4a`、`pop_a.m4a`、`pop_b.m4a`、`panic_a.m4a` |
 | 抱住玩偶、睡醒和被轻点 | `hug_a.m4a`、`wake_a.m4a`、`poke_a.m4a` |
+
+社区皮肤额外小动作与人形互动语音（`web/voice/gpt/` 含全部 12 条，`web/voice/fish/` 含前 8 条）：
+
+| 使用场景 | 文件 |
+| --- | --- |
+| 小动作（吃东西、洗澡、伸懒腰、转圈圈、打瞌睡、打游戏、变魔术、吹泡泡） | `eat_a.m4a`、`bath_a.m4a`、`stretch_a.m4a`、`spin_a.m4a`、`doze_a.m4a`、`game_a.m4a`、`magic_a.m4a`、`blow_a.m4a` |
+| 龙娘人形互动（摸头害羞、戳烦别扭、甩晕、偷懒被抓包） | `shy_a.m4a`、`pout_a.m4a`、`dizzy_a.m4a`、`hide_a.m4a` |
 
 桌宠只附上选定的成品录音，HachiMic 的参考音和逐字稿另有[各自的许可](https://github.com/Hajimi0721owo/HachiMic/blob/main/presets/LICENSE.md)。
 
@@ -43,4 +50,4 @@
 
 请按适用规定标识 AI 合成内容，不冒充他人、不误导听众，也不暗示获得官方背书。我们不主张独占抽象声线，不限制未使用本素材的独立创作，也不代授他人的姓名、肖像、声音或商标等权利。已依法取得的授权和法律另有规定的权利不受影响。
 
-本许可只涉及上述 `web/voice/`、`web/voice/gpt/` 与 `web/voice/fish/` 内的三十个语音文件。程序代码见 [MIT 许可](LICENSE)，人物图像见[美术许可](ARTWORK_LICENSE.md)。语音可用于有收益的作品，不代表随附的人物图像也获得商业使用授权。
+本许可只涉及上述 `web/voice/`、`web/voice/gpt/` 与 `web/voice/fish/` 内的五十个语音文件。程序代码见 [MIT 许可](LICENSE)，人物图像见[美术许可](ARTWORK_LICENSE.md)。语音可用于有收益的作品，不代表随附的人物图像也获得商业使用授权。

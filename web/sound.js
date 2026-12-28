@@ -3,9 +3,9 @@ const LINES = ['done_a', 'done_b', 'long_a', 'hang_a', 'pop_a', 'pop_b', 'panic_
 const WAIT = { line: 1000, blip: 250 };          // 正常休眠后的唤醒宽限，毫秒
 const STALL = 150, MOST = 3;
 const FUSS = { gap: 12, own: 40 };
-const bufsByDir = { voice: {} }, loadedDirs = new Set(), said = {}, last = {};
+const bufsByDir = { voice: {} }, loadedKeys = new Set(), said = {}, last = {};
 const effects = new Set(), tails = new Set();
-let ctx, out, on = true, voiceOn = true, voiceDir = 'voice', voice = null, nextAt = 0;
+let ctx, out, on = true, voiceOn = true, voiceDir = 'voice', extraLines = [], voice = null, nextAt = 0;
 const curBufs = () => (bufsByDir[voiceDir] ??= {});
 let pending = [], wakeAt = null, resuming = false, napTimer, normalSleep = true;
 let timer, clock, clockAt, frozenAt;
@@ -106,11 +106,13 @@ function nap() {
     }
   }, 3000);
 }
-function loadDir(dir) {
-  if (!ctx || loadedDirs.has(dir)) return;
-  loadedDirs.add(dir);
+function loadDir(dir, extra = []) {
+  if (!ctx) return;
   const bag = (bufsByDir[dir] ??= {});
-  for (const name of LINES) {
+  for (const name of [...LINES, ...extra]) {
+    const key = `${dir}/${name}`;
+    if (loadedKeys.has(key)) continue;
+    loadedKeys.add(key);
     fetch(`${dir}/${name}.m4a`)
       .then(response => response.ok ? response.arrayBuffer() : Promise.reject(name))
       .then(data => ctx.decodeAudioData(data))
@@ -127,7 +129,7 @@ function ready(gesture = false) {
     out.connect(ctx.destination);
     ctx.onstatechange = stateChanged;
   }
-  loadDir(voiceDir);
+  loadDir(voiceDir, extraLines);
   // 浏览器可能等用户第一次按下才允许唤醒，不能每帧都挂一个 resume 回调。
   if (ctx.state !== 'running' && (!resuming || gesture)) {
     resuming = true;
@@ -171,12 +173,14 @@ export const sound = {
   get on() { return on; },
   set voice(value) { voiceOn = value; if (!voiceOn) dropLines(); },
   get voice() { return voiceOn; },
-  setVoiceDir(dir) {
+  setVoiceDir(dir, extra = []) {
     const next = dir || 'voice';
-    if (next === voiceDir) return;
+    const nextExtra = Array.isArray(extra) ? extra : [];
+    const dirChanged = next !== voiceDir;
     voiceDir = next;
-    dropLines();
-    if (ctx) loadDir(voiceDir);
+    extraLines = nextExtra;
+    if (dirChanged) dropLines();
+    if (ctx) loadDir(voiceDir, extraLines);
   },
   get state() { return ctx?.state; },
   get loaded() { return Object.keys(curBufs()).length; },

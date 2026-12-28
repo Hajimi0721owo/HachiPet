@@ -227,7 +227,7 @@ export class Brain {
 
   // 不变长的（人形）：干活就坐着敲电脑；你走开就偷懒，你一回来赶紧藏
   desk(dt) {
-    if (this.caught_ && this.mood === 'lazy') { this.mood = 'hide'; this.hide = HIDE; this.ui.bubble('你回来啦！', '本喵没有在偷懒', 3); return; }
+    if (this.caught_ && this.mood === 'lazy') { this.mood = 'hide'; this.hide = HIDE; this.ui.bubble('你回来啦！', `${this.persona.self}没有在偷懒`, 3); this.ui.say('hide_a', { gap: 4, force: true }); return; }
     if (this.mood === 'hide' && (this.hide -= dt) > 0) return;
     this.mood = this.away ? 'lazy' : this.alone ? null : 'work';
   }

@@ -27,7 +27,7 @@ function applyPersona(c) {
   const m = c.meta ?? {};
   brain.setPersona({ self: m.self || '本喵', catchMsg: m.catchMsg || '抓到大肥鱼了！' });
   sound.voice = m.voice !== false;
-  sound.setVoiceDir(m.voiceDir || 'voice');
+  sound.setVoiceDir(m.voiceDir || 'voice', m.voiceExtra || []);
 }
 applyPersona(cfg);
 sound.on = store.raw('muted') === '0';
@@ -76,7 +76,7 @@ addEventListener('mousedown', e => {
 });
 addEventListener('mousemove', e => {
   mouse = { x: e.clientX, y: e.clientY }; const on = hit(mouse.x, mouse.y); document.body.classList.toggle('hover', on); if (on) hoverT = 1.5; if (toy.on) wake();
-  if (cfg.doll && on && !press && body.mode === 'sit' && !skit && !brain.asleep && !toy.on && doll.rub(mouse.x, e.timeStamp / 1000)) { fx.hearts(4); body.poke(); wake(); }      // 摸头
+  if (cfg.doll && on && !press && body.mode === 'sit' && !skit && !brain.asleep && !toy.on && doll.rub(mouse.x, e.timeStamp / 1000)) { fx.hearts(4); body.poke(); sound.say('shy_a', { gap: 4, force: true }); wake(); }      // 摸头
   if (!press) return;
   if (!press.moved && Math.hypot(mouse.x - press.x, mouse.y - press.y) > 5) {
     press.moved = true; brain.home = false;                                     // 你亲手挪的：放哪儿就待哪儿
@@ -86,15 +86,16 @@ addEventListener('mousemove', e => {
 });
 // 人形被戳：冒两颗爱心；睡着被戳会吓醒；戳烦了扭头不理你
 function poked(slept) {
-  if (slept) { happy = 0; doll.feel('startle', 1.6); body.qv = 9; fx.mark('bang', 48, -2, .85, 21); }
-  else if (doll.poke(performance.now() / 1000)) { happy = 0; fx.clear(); fx.mark('angry', 48, 20, 1.5, 16); ui.bubble('哼！', '别戳啦', 2.4); } else if (doll.faceT <= 0) fx.hearts(2);
+  if (slept) { happy = 0; doll.feel('startle', 1.6); body.qv = 9; fx.mark('bang', 48, -2, .85, 21); return false; }
+  else if (doll.poke(performance.now() / 1000)) { happy = 0; fx.clear(); fx.mark('angry', 48, 20, 1.5, 16); ui.bubble('哼！', '别戳啦', 2.4); return sound.say('pout_a', { gap: 4, force: true }); } else if (doll.faceT <= 0) fx.hearts(2);
+  return false;
 }
 const up = e => {
   if (!press) return;
   if (!press.moved && body.mode === 'sit') {
     happy = 1.6; body.poke();
-    if (e.type === 'mouseup') { sound.hop(); if (!press.slept) sound.poked(); }
-    if (cfg.doll) poked(press.slept);
+    const spoke = cfg.doll ? poked(press.slept) : false;
+    if (e.type === 'mouseup') { sound.hop(); if (!press.slept && !spoke) sound.poked(); }
   }
   // 按下时在工作才允许下拖收起。用松手时的总位移判断，上拎和横移仍是普通拖拽。
   if (press.tall) {
@@ -137,7 +138,8 @@ function pick(kind) { const l = acts().filter(n => n !== lastAct && (kind === 'a
 const ratio = () => body.size / body.dim.nat;
 function sim(dt) {
   brain.step(dt, body, toy, paw()); if (brain.cheer) { happy = brain.cheer; brain.cheer = 0; if (cfg.doll) { doll.cheer = 2.3; fx.confetti(body.F.x, headTop()); } }
-  if (skit && (body.mode !== 'sit' || body.pull?.slip || toy.on || brain.secs !== null || skit.step(dt, body, ui, cue, cfg.meta?.self || '本喵'))) endSkit();       // 被拎起来、被推着走、来活了：不演了
+  const speakSkit = name => { if (touchT > 0) sound.say(name, { gap: 2, force: true }); };
+  if (skit && (body.mode !== 'sit' || body.pull?.slip || toy.on || brain.secs !== null || skit.step(dt, body, ui, cue, cfg.meta?.self || '本喵', speakSkit))) endSkit();       // 被拎起来、被推着走、来活了：不演了
   if (soon && (body.mode !== 'sit' || press || body.planted)) { if (!press && body.play(soon.name, soon.to)) brain.home = true; soon = null; brain.busy = false; }
   if (brain.wants) { const n = pick(brain.wants); brain.wants = null; if (n) act(n); }
   if (toy.on) { toy.step(dt, mouse.x, mouse.y); if (toy.still > 180) window.PET.toy(false); }     // 拿出来忘了收：三分钟没动就自己收起，免得一直满帧跑
@@ -159,7 +161,7 @@ const poseCfg = (l = look()) => cfg.poses?.[l] ?? (skit?.on ? skit.cfg : l === '
 const headTop = () => { const c = poseCfg(); return body.mode === 'sit' ? body.F.y - (c.foot - c.top) * sS * body.q : body.H.y - body.dim.head; };
 const spot = (n, [u, v]) => { const c = cfg.poses?.[n] ?? (skit?.on ? skit.cfg : cfg.sit); return [body.F.x + (u - c.cx) * sS, body.F.y - (c.foot - v) * sS * body.q]; };       // 图上某个像素现在在屏幕哪儿
 function feelings(dt) {
-  if (doll.step(dt, body) === 'dizzy') { fx.dizzy = 3.6; ui.bubble('转、转圈圈……', '', 2.6); }
+  if (doll.step(dt, body) === 'dizzy') { fx.dizzy = 3.6; ui.bubble('转、转圈圈……', '', 2.6); sound.say('dizzy_a', { gap: 4, force: true }); }
   if (doll.cheer > 1 && body.mode === 'sit' && body.planted && !press) body.hopTo(body.F.x, 150);
   if (brain.hug > 3.5 && (loveT -= dt) < 0) { loveT = .75; fx.hearts(1); }
   const p = time % 4.4; if (brain.mood === 'work' && p >= 3.5 && p - dt < 3.5 && doll.faceT <= 0) fx.mark(Math.random() < .3 ? 'ask' : 'dots', 48, 8, .85, 13);     // 敲累了停下来想一想
