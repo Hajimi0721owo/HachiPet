@@ -137,12 +137,12 @@ function pick(kind) { const l = acts().filter(n => n !== lastAct && (kind === 'a
 const ratio = () => body.size / body.dim.nat;
 function sim(dt) {
   brain.step(dt, body, toy, paw()); if (brain.cheer) { happy = brain.cheer; brain.cheer = 0; if (cfg.doll) { doll.cheer = 2.3; fx.confetti(body.F.x, headTop()); } }
-  if (skit && (body.mode !== 'sit' || body.pull?.slip || toy.on || brain.secs !== null || skit.step(dt, body, ui, cue))) endSkit();       // 被拎起来、被推着走、来活了：不演了
+  if (skit && (body.mode !== 'sit' || body.pull?.slip || toy.on || brain.secs !== null || skit.step(dt, body, ui, cue, cfg.meta?.self || '本喵'))) endSkit();       // 被拎起来、被推着走、来活了：不演了
   if (soon && (body.mode !== 'sit' || press || body.planted)) { if (!press && body.play(soon.name, soon.to)) brain.home = true; soon = null; brain.busy = false; }
   if (brain.wants) { const n = pick(brain.wants); brain.wants = null; if (n) act(n); }
   if (toy.on) { toy.step(dt, mouse.x, mouse.y); if (toy.still > 180) window.PET.toy(false); }     // 拿出来忘了收：三分钟没动就自己收起，免得一直满帧跑
   const n = Math.max(1, Math.round(dt * 240)); for (let i = 0; i < n; i++) body.step(dt / n);
-  time += dt; if (cfg.doll) feelings(dt); else if (fx.on) fx.step(dt, body.F.x, 0); hoverT -= dt; if (body.sliding) happy = Math.max(happy, .25); touchT = press || toy.on || brain.demoT >= 0 ? 4 : touchT - dt; happy -= dt; blink -= dt; tagT -= dt; rec -= dt;
+  time += dt; if (cfg.doll) feelings(dt); else { if (fx.soapy && fx.touch(mouse.x, mouse.y)) sound.blip(900, 1700, .06, .07); if (fx.on) fx.step(dt, body.mode === 'sit' ? body.F.x : body.H.x, headTop()); } hoverT -= dt; if (body.sliding) happy = Math.max(happy, .25); touchT = press || toy.on || brain.demoT >= 0 ? 4 : touchT - dt; happy -= dt; blink -= dt; tagT -= dt; rec -= dt;
   if (blink < -.17) blink = 2.4 + Math.random() * 3.6;
   const loud = touchT > 0;                                                      // 你在逗她才有音效；她自己起身、坐下、溜达都不出声
   for (const e of body.events.splice(0)) {
@@ -154,9 +154,10 @@ function sim(dt) {
     else if (e === 'stand') sound.pop(); else if (e === 'zip') sound.zip(); else if (e === 'hop' || e === 'bump') sound.hop();
   }
 }
-// ---- 人形的小特效 ----
-const headTop = () => { const c = cfg.poses?.[look()] ?? cfg.sleep; return body.mode === 'sit' ? body.F.y - (c.foot - c.top) * sS * body.q : body.H.y - body.dim.head; };
-const spot = (n, [u, v]) => { const c = cfg.poses[n]; return [body.F.x + (u - c.cx) * sS, body.F.y - (c.foot - v) * sS * body.q]; };       // 图上某个像素现在在屏幕哪儿
+// ---- 人形 / 小动作特效 ----
+const poseCfg = (l = look()) => cfg.poses?.[l] ?? (skit?.on ? skit.cfg : l === 'sit_sleep' ? cfg.sleep : cfg.sit);
+const headTop = () => { const c = poseCfg(); return body.mode === 'sit' ? body.F.y - (c.foot - c.top) * sS * body.q : body.H.y - body.dim.head; };
+const spot = (n, [u, v]) => { const c = cfg.poses?.[n] ?? (skit?.on ? skit.cfg : cfg.sit); return [body.F.x + (u - c.cx) * sS, body.F.y - (c.foot - v) * sS * body.q]; };       // 图上某个像素现在在屏幕哪儿
 function feelings(dt) {
   if (doll.step(dt, body) === 'dizzy') { fx.dizzy = 3.6; ui.bubble('转、转圈圈……', '', 2.6); }
   if (doll.cheer > 1 && body.mode === 'sit' && body.planted && !press) body.hopTo(body.F.x, 150);
@@ -166,13 +167,13 @@ function feelings(dt) {
   if (fx.on) fx.step(dt, body.mode === 'sit' ? body.F.x : body.H.x, headTop());
 }
 const CUES = {
-  pop() { const [x, y] = spot('doze', cfg.spots.nose); fx.pow(x + 12, y + 8, 6, 'drop', 90); sound.pop(); }, bang() { fx.mark('bang', 48, -2, .85, 21); }, angry() { fx.mark('angry', 48, 22, 1.1, 16); }, note() { fx.note(); },
-  tap() { fx.pow(...spot('magic_a', cfg.spots.hat), 5, 'spark', 80); }, puff() { const [x, y] = spot('magic_a', cfg.spots.hat); fx.dust(x, y, 6); fx.pow(x, y, 10); sound.pop(); },
-  trail() { fx.pow(body.F.x, body.F.y - body.dim.sitH * .7, 5, 'spark', 150); }, pow() { fx.pow(body.F.x, body.F.y - body.dim.sitH * .8, 10, 'spark', 190); }, soap() { fx.soap(...spot('blow', cfg.spots.wand)); },
+  pop() { if (!cfg.spots?.nose) return; const [x, y] = spot('doze', cfg.spots.nose); fx.pow(x + 12, y + 8, 6, 'drop', 90); sound.pop(); }, bang() { fx.mark('bang', 48, -2, .85, 21); }, angry() { fx.mark('angry', 48, 22, 1.1, 16); }, note() { fx.note(); },
+  tap() { if (!cfg.spots?.hat) return; fx.pow(...spot('magic_a', cfg.spots.hat), 5, 'spark', 80); }, puff() { if (!cfg.spots?.hat) return; const [x, y] = spot('magic_a', cfg.spots.hat); fx.dust(x, y, 6); fx.pow(x, y, 10); sound.pop(); },
+  trail() { fx.pow(body.F.x, body.F.y - body.dim.sitH * .7, 5, 'spark', 150); }, pow() { fx.pow(body.F.x, body.F.y - body.dim.sitH * .8, 10, 'spark', 190); }, soap() { if (!cfg.spots?.wand) return; fx.soap(...spot('blow', cfg.spots.wand)); },
 };
 // 踩着拍子冒音符：左一个右一个，每四拍一个大的
 const beat = i => { const d = i % 2 ? 1 : -1, k = size; fx.add('note', body.F.x + d * (66 + Math.random() * 22) * k, skit.top(body, sS) + (34 + Math.random() * 22) * k, { vx: d * 9, vy: -36, sway: 5, r: i % 4 ? 10 : 14, rot: d * .16, life: 1.15 }); };
-const cue = (n, i) => { if (n === 'beat') beat(i); else if (cfg.doll) CUES[n](); };
+const cue = (n, i) => { if (n === 'beat') beat(i); else if (cfg.doll || cfg.spots) CUES[n]?.(); };
 function look() {
   if (skit?.on) return skit.look;
   if (cfg.doll) return doll.look(body, brain, { happy, blink, time });
@@ -190,8 +191,8 @@ function draw() {
   const seat = sit ? sitRows(body, skit?.layers ? cfg.sit : c, sS, time, cfg.doll ? doll.rock : 0) : null, dance = sit && skit?.on && skit.layers?.(body, sS, seat, cfg.tex.sit);
   const mesh = dance ? dance.map(l => l[0]) : sit ? [seat] : cfg.doll ? [dollMesh(body, l === 'reach' ? cfg.reach : cfg.noodle, sN)] : noodleMesh(body, l === 'hang' ? cfg.hang : l === 'noodle_reach' ? cfg.reach : cfg.noodle, sN, cfg.fur), sh = shadowRows(body, wide, dance ? skit.lift(sS) : 0);
   const zs = l === 'sit_sleep' ? zRows(body.F.x + cfg.sit.bodyW * sS * .3, body.F.y - (cfg.sleep.foot - cfg.sleep.top) * sS + 2, time) : [];
-  const fs = skit?.on ? skit.bubbles(body, c.bodyW * sS, (c.foot - c.top) * sS) : [], ps = fx.on ? fx.rows() : []; if (skit?.snot && skit.on) ps.push(Fx.snot(...spot(l, cfg.spots.nose), skit.snot * size));
-  const [x0, x1] = boxOf(sh, ...mesh, ...dolls, ...zs.map(z => z[0]), ...fs.map(f => f[0]), ...ps.map(f => f[0])), tall = sit && !dolls.length ? Math.min(H, Math.ceil(cfg.sit.h * sS * (cfg.doll ? fx.lively || skit || !body.planted ? 3.4 : 2 : skit ? 2.2 : 1.6))) : H;   // 画布只盖住用得到的地方，省电
+  const fs = skit?.on ? skit.bubbles(body, c.bodyW * sS, (c.foot - c.top) * sS) : [], ps = fx.on ? fx.rows() : []; if (skit?.snot && skit.on && cfg.spots?.nose) ps.push(Fx.snot(...spot(l, cfg.spots.nose), skit.snot * size));
+  const [x0, x1] = boxOf(sh, ...mesh, ...dolls, ...zs.map(z => z[0]), ...fs.map(f => f[0]), ...ps.map(f => f[0])), tall = sit && !dolls.length ? Math.min(H, Math.ceil(cfg.sit.h * sS * (fx.lively || (cfg.doll && (skit || !body.planted)) ? 3.4 : skit ? 2.4 : cfg.doll ? 2 : 1.6))) : H;   // 画布只盖住用得到的地方，省电
   gl.begin(x0, H - tall, Math.max(64, x1 - x0), tall, devicePixelRatio || 1);
   gl.mesh(shadow, sh); if (dance) for (const d of dance) gl.mesh(d[1], d[0], d[2]); else for (const m of mesh) gl.mesh((skit?.on ? skit.tex : cfg.tex)[l], m); for (const [q, a] of fs) gl.mesh(foam, q, a); for (const d of dolls) gl.mesh(cfg.tex.toy_fish, d); for (const [q, a] of ps) gl.mesh(glyphs, q, a); for (const [q, a] of zs) gl.mesh(zed, q, a);
 }
@@ -211,7 +212,7 @@ function label(dt) {
   if (G && !G.back) ui.tag(brain.demoT >= 0 || near || crewT > 0, x, y, side, [`${crew}  `, [clock(brain.clock)], ` · ${m.toFixed(2)} 米${near && brain.demoT < 0 ? ' · 点我收起' : ''}`]);
   else ui.tag(!body.grow && body.mode !== 'sit' && body.mode !== 'reach' && !body.act && tagT > 0, x, y, side, [`${cfg.meta?.self || '本喵'} `, [m.toFixed(2)], ` 米${rec > 0 && m > .9 ? ' · 新纪录！' : ''}`]);
   if (body.mode === 'reach' || body.mode === 'held') ui.hush();                 // 玩起来就收掉旧气泡
-  const top = body.mode === 'sit' ? skit?.on && skit.top ? skit.top(body, sS) : body.F.y - body.dim.sitH * body.q : body.H.y - body.dim.head;
+  const top = body.mode === 'sit' ? skit?.on && skit.top ? skit.top(body, sS) : headTop() : body.H.y - body.dim.head;
   ui.step(dt, body.mode === 'sit' ? body.F.x : body.H.x, top, W);
 }
 // 人形不变长，不报米数：干活时头边挂个牌子，写谁在忙、忙了多久

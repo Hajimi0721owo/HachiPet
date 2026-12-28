@@ -26,12 +26,12 @@ export class Skit {
   get look() { return this.def.keys[Math.max(0, this.i)][1]; }
   // 返回 true = 演完了
   // cue(名字)：到点了，让外面放一个小特效
-  step(dt, b, ui, cue) {
+  step(dt, b, ui, cue, self = '本喵') {
     if (this.wait) { if (this.t === -1) { b.hopTo(Math.min(b.w - this.need, Math.max(this.need, b.F.x)), 200); this.t = -.9; } else if (b.planted) { this.wait = false; this.t = 0; } return false; }
     this.t += dt; const { keys, beat, foam, secs, say, cues, soap } = this.def;
     while (this.i + 1 < keys.length && this.t >= keys[this.i + 1][0]) b.qv -= keys[++this.i][2];
     if (beat && this.t >= this.next && this.t < beat[1]) { this.next += beat[2]; b.qv -= beat[3]; }
-    if (say && !this.said && this.t >= say[0]) { this.said = true; ui.bubble(say[1], '', 1.8); }
+    if (say && !this.said && this.t >= say[0]) { this.said = true; ui.bubble(say[1].replaceAll('本喵', self), '', 1.8); }
     while (cues && this.cue < cues.length && this.t >= cues[this.cue][0]) { const n = cues[this.cue++][1]; cue?.(n); }
     if (soap && this.t > soap[0] && this.t < soap[1] && (this.puff -= dt) < 0) { this.puff = .2 + Math.random() * .45; cue?.('soap'); }
     if (foam && this.t > foam[0] && this.t < foam[1] && (this.puff -= dt) < 0) { this.puff = .16 + Math.random() * .3; this.foam.push({ x: (Math.random() - .5) * .8, y: .45 + Math.random() * .25, r: 3 + Math.random() * 6, v: 16 + Math.random() * 22, w: Math.random() * 6, t: 0, life: 1.4 + Math.random() * 1.6 }); }
