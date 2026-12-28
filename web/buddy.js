@@ -344,7 +344,10 @@ export class Buddy {
         speed: 1.07,
         onSkid: () => sound.blip(640, 360, .055, .05, 'triangle'),
         onPawHit: () => sound.pop(),
-        onEmptyPaw: () => ui.bubble2('按住啦！……诶？', `${this.self}手心怎么是空的？`, 2.0),
+        onEmptyPaw: () => {
+          ui.bubble2('按住啦！……诶？', `${this.self}手心怎么是空的？`, 2.4);
+          this.say('laser_paw_a', { fallback: 'laser_a', gap: 4, queue: true });
+        },
       });
     }
 

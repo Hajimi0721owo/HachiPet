@@ -362,7 +362,10 @@ function sim(dt) {
         speed: 1,
         onSkid: () => sound.blip(700, 380, .06, .06, 'triangle'),
         onPawHit: () => sound.pop(),
-        onEmptyPaw: () => ui.bubble('抓住红点啦……诶？', '爪子底下怎么空的？！', 2.0),
+        onEmptyPaw: () => {
+          ui.bubble('抓住红点啦……诶？', '爪子底下怎么空的？！', 2.4);
+          if (cfg.meta?.voice !== false) sound.sayFrom(cfg.meta?.voiceDir, cfg.meta?.voiceExtra, 'laser_paw_a', { fallback: 'laser_a', gap: 4 });
+        },
       });
     }
   }
