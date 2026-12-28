@@ -51,9 +51,61 @@ function rects() {
 }
 const inside = (x, y, r) => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3];
 const hit = (x, y) => rects().some(r => inside(x, y, r));
+
+// 本机朗读只发固定状态。文字和音频留在原生侧，气泡不扩大桌宠的鼠标命中区。
+const badge = document.getElementById('reader'), bars = badge.querySelectorAll('i');
+const captions = new Map([['preparing', '准备朗读'], ['playing', '朗读中'], ['ready', '朗读已开启'], ['error', '朗读已停止，请检查哈基麦']]);
+let badgeTimer, badgeSize = null, lastPlace = '', lastBeat = -1;
+function reader(mode) {
+  if (mode !== 'off' && !captions.has(mode)) return;
+  clearTimeout(badgeTimer);
+  sound.reading = mode === 'preparing' || mode === 'playing';
+  if (sound.reading) brain.wake(false);
+  if (mode === 'off') {
+    delete document.body.dataset.reader;
+    badgeSize = null;
+  } else {
+    document.body.dataset.reader = mode;
+    badge.querySelector('strong').textContent = captions.get(mode);
+    badgeSize = { w: badge.offsetWidth, h: badge.offsetHeight };
+    lastPlace = ''; lastBeat = -1;
+    placeReader(rects()[0]);
+    if (!sound.reading) badgeTimer = setTimeout(() => reader('off'), mode === 'error' ? 5000 : 3000);
+  }
+  wake();
+}
+function placeReader(rect) {
+  if (!rect) return;
+  let [x, y, w, h] = rect;
+  if (skit?.on && skit.top) {
+    const top = skit.top(body, sS);
+    if (Number.isFinite(top)) { h += y - top; y = top; }
+  } else if (cfg.doll && body.mode === 'sit') {
+    const top = headTop();
+    h += y - top; y = top;
+  }
+  const mid = x + w / 2, below = y < badgeSize.h + 21;
+  const left = Math.round(Math.max(8, Math.min(mid - badgeSize.w / 2, W - badgeSize.w - 8)));
+  const top = Math.round(Math.max(8, Math.min(below ? y + h + 13 : y - badgeSize.h - 13, H - badgeSize.h - 8)));
+  const tip = Math.round(Math.max(20, Math.min(mid - left, badgeSize.w - 20)));
+  const key = [left, top, tip, below].join();
+  if (key !== lastPlace) {
+    badge.style.transform = `translate(${left}px,${top}px)`;
+    badge.style.setProperty('--tip', `${tip - 2}px`);
+    badge.classList.toggle('below', below);
+    lastPlace = key;
+  }
+  // 复用已有帧，坐着时仍保持低帧率，隐藏时跟着桌宠一起暂停。
+  const beat = Math.floor(time * 8);
+  if (document.body.dataset.reader === 'playing' && beat !== lastBeat) {
+    bars.forEach((bar, i) => { bar.style.transform = `scaleY(${.64 + .36 * Math.sin(beat * 1.4 + i * 1.9)})`; });
+    lastBeat = beat;
+  }
+}
 let last = '', lastWant = null;
 function report() {
   const r = rects().map(a => a.map(v => Math.round(v / 2) * 2)), k = JSON.stringify(r); if (k !== last) { last = k; post({ type: 'hit', rects: r }); }
+  if (badgeSize) placeReader(r[0]);
   const w = toy.on ? 16 : fx.soapy ? 33 : body.mode === 'grow' ? 100 : 0; if (w !== lastWant) { lastWant = w; post({ type: 'want', pointer: w > 0, every: w }); }
   // 干活时光标碰到长身子：变透明，不挡你看东西
   let s = false; if (body.grow && !press && !hit(mouse.x, mouse.y)) { const T = body.grow.track, R = body.dim.half + 26; for (let l = 0; l < body.grow.L && !s; l += 30) { const p = T.at(l, body.grow.t); s = Math.hypot(p[0] - mouse.x, p[1] - mouse.y) < R; } }
@@ -63,6 +115,10 @@ function report() {
 // ---- 鼠标 ----
 addEventListener('mousedown', e => {
   if (e.button || !hit(e.clientX, e.clientY)) return;
+  if (sound.reading) {
+    if (!e.ctrlKey) post({ type: 'stopReader' });
+    return;
+  }
   sound.init(); touchT = 4; press = { x: e.clientX, y: e.clientY, moved: false, slept: brain.asleep, tall: !!body.grow && !body.grow.back }; brain.wake(true);
   if (!press.tall) body.grab(e.clientX, e.clientY);                             // 长着的时候：点一下是收起来，按住拖才是拎
   document.body.classList.add('grabbing'); wake();
@@ -129,6 +185,7 @@ function pick(kind) { const l = acts().filter(n => n !== lastAct && (kind === 'a
 // ---- 一帧 ----
 const ratio = () => body.size / body.dim.nat;
 function sim(dt) {
+  if (sound.reading) brain.wake(false);
   brain.step(dt, body, toy, paw()); if (brain.cheer) { happy = brain.cheer; brain.cheer = 0; if (cfg.doll) { doll.cheer = 2.3; fx.confetti(body.F.x, headTop()); } }
   if (skit && (body.mode !== 'sit' || body.pull?.slip || toy.on || brain.secs !== null || skit.step(dt, body, ui, cue))) endSkit();       // 被拎起来、被推着走、来活了：不演了
   if (soon && (body.mode !== 'sit' || press || body.planted)) { if (!press && body.play(soon.name, soon.to)) brain.home = true; soon = null; brain.busy = false; }
@@ -168,7 +225,8 @@ const beat = i => { const d = i % 2 ? 1 : -1, k = size; fx.add('note', body.F.x 
 const cue = (n, i) => { if (n === 'beat') beat(i); else if (cfg.doll) CUES[n](); };
 function look() {
   if (skit?.on) return skit.look;
-  if (cfg.doll) return doll.look(body, brain, { happy, blink, time });
+  if (cfg.doll) return doll.look(body, brain, { happy: sound.reading ? 1 : happy, blink, time });
+  if (body.mode === 'sit' && sound.reading) return 'sit_happy';
   if (body.mode === 'sit') return brain.hug > 0 ? 'sit_hug' : brain.asleep ? 'sit_sleep' : body.pull || happy > 0 ? 'sit_happy' : blink < 0 && cfg.tex.sit_blink ? 'sit_blink' : 'sit';     // 糖猫不眨眼：两条横线就是她的眼睛
   if (body.grow) return body.grow.back ? 'noodle_free' : body.grow.track.hanging(body.grow.L) ? 'hang' : brain.live === null && brain.demoT < 0 ? 'noodle_free' : 'noodle_work';                      // 没活干、偷偷长的时候不戴眼镜
   if (body.act) return body.act.look;
@@ -253,7 +311,7 @@ async function skin(v) {
 }
 
 window.PET = {
-  get body() { return body; }, get toyNow() { return toy; }, get cfg() { return cfg; }, brain, sound,
+  get body() { return body; }, get toyNow() { return toy; }, get cfg() { return cfg; }, brain, sound, reader,
   stopAgents(who) {
     brain.stopAgents(who);
     lastCrew = '';

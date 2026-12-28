@@ -5,12 +5,12 @@ const STALL = 150, MOST = 3;
 const FUSS = { gap: 12, own: 40 };
 const bufs = {}, said = {}, last = {};
 const effects = new Set(), tails = new Set();
-let ctx, out, on = true, voice = null, nextAt = 0;
+let ctx, out, on = true, reading = false, voice = null, nextAt = 0;
 let pending = [], wakeAt = null, resuming = false, napTimer, normalSleep = true;
 let timer, clock, clockAt, frozenAt;
 // One entry per eligible source, true if its own duration allows the long line.
 const hasLong = report => [...report.values()].some(Boolean);
-const audible = () => on && !globalThis.document?.hidden;
+const audible = () => on && !reading && !globalThis.document?.hidden;
 
 function cancel(interactionsOnly = false) {
   pending = interactionsOnly ? pending.filter(item => item.report) : [];
@@ -150,6 +150,9 @@ export const sound = {
   init() { ready(true); },
   set on(value) { on = value; if (!on) cancel(); },
   get on() { return on; },
+  // 本机朗读期间让出声道，不改用户的「出声」设置，也不在结束时补播。
+  set reading(value) { reading = value; if (reading) cancel(); },
+  get reading() { return reading; },
   get state() { return ctx?.state; },
   get loaded() { return Object.keys(bufs).length; },
   cancelInteraction() { cancel(true); },
