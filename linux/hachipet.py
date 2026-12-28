@@ -9,13 +9,16 @@
 from __future__ import annotations
 
 import ctypes
+import fcntl
 import json
 import os
 import socket
+import stat
 import subprocess
 import sys
 import time
 import warnings
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Optional
 
@@ -212,6 +215,54 @@ def _socket_path() -> str:
     return os.path.join(base, "hachipet" + suffix + ".sock")
 
 
+@contextmanager
+def _command_socket():
+    """在 GTK 启动前占有端点，直到主循环退出。锁文件必须保留同一个 inode。"""
+    path = Path(_socket_path())
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with open(str(path) + ".lock", "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield None
+            return
+
+        # 兼容没有锁的旧版本。只有明确拒绝连接的原 socket 可以回收。
+        try:
+            previous = path.lstat()
+        except FileNotFoundError:
+            previous = None
+        if previous is not None:
+            if not stat.S_ISSOCK(previous.st_mode) or previous.st_uid != os.getuid():
+                raise FileExistsError("命令端点被其他文件占用")
+            with socket.socket(socket.AF_UNIX) as probe:
+                probe.settimeout(0.4)
+                try:
+                    probe.connect(str(path))
+                except ConnectionRefusedError:
+                    if not os.path.samestat(previous, path.lstat()):
+                        raise FileExistsError("命令端点已更换")
+                    path.unlink()
+                else:
+                    yield None
+                    return
+
+        with socket.socket(socket.AF_UNIX) as listener:
+            listener.bind(str(path))
+            owned = path.lstat()
+            try:
+                path.chmod(0o600)
+                listener.listen(16)
+                listener.setblocking(False)
+                yield listener
+            finally:
+                try:
+                    if os.path.samestat(owned, path.lstat()):
+                        path.unlink()
+                except FileNotFoundError:
+                    pass
+
+
 class App:
     def __init__(self, application, test_mode: Optional[bool] = None):
         self.testing = (os.environ.get("HACHIPET_TEST_MODE") == "1"
@@ -235,8 +286,6 @@ class App:
         self.retry_tries = 0
         self.gave_up = False
         self.closing = False
-        self.lock_fd: Optional[int] = None
-        self.listener: Optional[socket.socket] = None
         self.agent_timer = 0
         self.idle_timer = 0
         self.last_idle_told = (0.0, 0.0)
@@ -260,15 +309,17 @@ class App:
         self._install_actions()
         self._build_window()
         self._build_web()
-        self._start_socket()
+        self._watch_layout()
         self._build_tray()
         self._agent_timer_start()
 
     # ------------------------------------------------------------------ window
-    def _layout(self) -> None:
+    def _layout(self) -> bool:
         # 多屏共用一个静止的透明窗口。工作区只决定落点，屏缝处不搬窗口。
         display = Gdk.Display.get_default()
         monitors = list(display.get_monitors())
+        if not monitors:  # 热插拔期间列表可能短暂为空。
+            return False
         primary = display.get_primary_monitor()
         monitors.sort(key=lambda m: m != primary)
         bounds = [m.get_geometry() for m in monitors]
@@ -280,16 +331,74 @@ class App:
         def relative(r):
             return (r.x - left, r.y - top, r.width, r.height)
 
-        self.screens = [(relative(g), relative(m.get_workarea()))
-                        for g, m in zip(bounds, monitors)]
-        self.wa = self.screens[0][1]
-        self.desktop = (left, top, width, height)
+        screens = [(relative(g), relative(m.get_workarea()))
+                   for g, m in zip(bounds, monitors)]
+        scale = float(self.window.get_scale_factor()) if self.window else self.scale
+        if any(min(*g[2:], *area[2:]) <= 0 for g, area in screens):
+            return False
+        desktop = (left, top, width, height)
         if len(monitors) == 1:
-            self.desktop = (left + self.wa[0], top + self.wa[1], *self.wa[2:])
+            area = screens[0][1]
+            desktop = (left + area[0], top + area[1], *area[2:])
+        if (screens == getattr(self, "screens", None) and desktop == self.desktop
+                and scale == self.scale):
+            return False
+        self.screens, self.desktop, self.scale = screens, desktop, scale
+        self.wa = self.screens[0][1]
+        if len(monitors) == 1:
             self.wa = (0, 0, *self.wa[2:])
+        return True
+
+    def _watch_layout(self):
+        self.monitors = Gdk.Display.get_default().get_monitors()
+        self.geometry_signals = []
+        self.monitor_signal = self.monitors.connect("items-changed", self._monitors_changed)
+        self._monitors_changed()
+        self.window.connect("notify::scale-factor", self._refresh_layout)
+        # GdkX11.Monitor 没有 workarea 属性通知，面板和主屏也能单独变化。
+        self.layout_timer = GLib.timeout_add_seconds(1, self._refresh_layout)
+
+    def _monitors_changed(self, *_args):
+        for monitor, signal in self.geometry_signals:
+            monitor.disconnect(signal)
+        self.geometry_signals = [
+            (m, m.connect("notify::geometry", self._refresh_layout)) for m in self.monitors
+        ]
+        self._refresh_layout()
+
+    def _refresh_layout(self, *_args):
+        if self.closing:
+            return False
+        if self._layout():
+            self._size_views()
+            if self.xid:
+                self.x.move(self.xid, self.desktop[0] * self.scale, self.desktop[1] * self.scale)
+            self.rects = []
+            self.last_pointer = None
+            self._apply_shape()
+            self._install_script()
+            self.layout_pending = True
+            if self.ready:
+                self._sync_layout()
+        return True
+
+    def _sync_layout(self):
+        self.js(self._screen_script() + "PET.setScreens(window.petScreens)")
+        self.layout_pending = False
+
+    def _size_views(self):
+        self.window.set_default_size(*self.desktop[2:])
+        self.window.set_size_request(*self.desktop[2:])
+        width = max(area[2] for _, area in self.screens)
+        height = max(area[3] for _, area in self.screens)
+        self.view_limit = (self.desktop[2] - width, self.desktop[3] - height)
+        self.view_pos = (0, 0)
+        self.stage.move(self.view, 0, 0)
+        self.view.set_size_request(width, height)
 
     def _build_window(self) -> None:
-        self._layout()
+        if not self._layout():
+            raise RuntimeError("没有可用的显示器工作区")
         self.window = Gtk.Window(application=self.app)
         w = self.window
         w.set_title(APP_NAME)
@@ -306,10 +415,6 @@ class App:
         css.load_from_data(b"window.hachipet { background-color: transparent; box-shadow: none; }")
         Gtk.StyleContext.add_provider_for_display(
             Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        w.set_default_size(*self.desktop[2:])
-        if len(self.screens) > 1:
-            # 部分窗口管理器会把默认尺寸缩到单屏大小。
-            w.set_size_request(*self.desktop[2:])
         w.insert_action_group("win", self.actions)
         try:
             w.connect("close-request", self._on_close_request)
@@ -332,20 +437,24 @@ class App:
                 pass
         return False
 
+    def _screen_script(self):
+        screens = self.screens if len(self.screens) > 1 else None
+        return f"window.petScreens = {_json(screens)}; window.petMovingView = !!window.petScreens;"
+
+    def _install_script(self):
+        init = FAIL_SCRIPT + "window.petKeepAudioActive = true;" + self._screen_script()
+        self.manager.remove_all_scripts()
+        script = WebKit.UserScript.new(
+            init, WebKit.UserContentInjectedFrames.TOP_FRAME,
+            WebKit.UserScriptInjectionTime.START, None, None)
+        self.manager.add_script(script)
+
     def _build_web(self) -> None:
         self.manager = WebKit.UserContentManager()
         self.manager.register_script_message_handler("pet")
         self.manager.connect("script-message-received::pet", self._on_message)
-        try:
-            init = FAIL_SCRIPT + "window.petKeepAudioActive = true;"
-            if len(self.screens) > 1:
-                init += f"window.petMovingView = true; window.petScreens = {_json(self.screens)};"
-            script = WebKit.UserScript.new(
-                init, WebKit.UserContentInjectedFrames.TOP_FRAME,
-                WebKit.UserScriptInjectionTime.START, None, None)
-            self.manager.add_script(script)
-        except Exception:
-            pass
+        self.layout_pending = False
+        self._install_script()
         self.view = WebKit.WebView(user_content_manager=self.manager)
         try:
             self.view.set_background_color(Gdk.RGBA(0, 0, 0, 0))
@@ -385,17 +494,11 @@ class App:
             pass
         if self.window is None:
             return
-        # 透明窗口保持不动，只让 WebKit 合成一块屏幕大小的区域。
-        if len(self.screens) > 1:
-            width = max(area[2] for _, area in self.screens)
-            height = max(area[3] for _, area in self.screens)
-            self.view_limit = (self.desktop[2] - width, self.desktop[3] - height)
-            self.view.set_size_request(width, height)
-            self.stage = Gtk.Fixed()
-            self.stage.put(self.view, 0, 0)
-            self.window.set_child(self.stage)
-        else:
-            self.window.set_child(self.view)
+        # 单屏也保留 Fixed，热插拔时不用重新挂载正在运行的 WebView。
+        self.stage = Gtk.Fixed()
+        self.stage.put(self.view, 0, 0)
+        self.window.set_child(self.stage)
+        self._size_views()
         self.window.realize()
         surface = self.window.get_surface()
         if surface is not None:
@@ -614,6 +717,8 @@ class App:
                 print("msg error", type(exc).__name__, exc, file=sys.stderr, flush=True)
 
     def _on_ready(self) -> None:
+        if self.layout_pending:
+            self._sync_layout()
         if self.window and not self.window.get_visible():
             self.show_window()
         self._apply_shape()
@@ -1117,27 +1222,9 @@ class App:
         return bool(self.window and not self.window.get_visible())
 
     # ------------------------------------------------------------------ socket
-    def _start_socket(self) -> None:
-        path = _socket_path()
+    def _on_connection(self, fd, _cond, listener) -> bool:
         try:
-            if os.path.exists(path):
-                try:
-                    os.unlink(path)
-                except OSError:
-                    pass
-            self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            self.listener.bind(path)
-            os.chmod(path, 0o600)
-            self.listener.listen(1)
-            self.listener.setblocking(False)
-            GLib.io_add_watch(self.listener.fileno(), GLib.IO_IN | GLib.IO_HUP,
-                              self._on_connection)
-        except Exception:
-            self.listener = None
-
-    def _on_connection(self, fd, _cond) -> bool:
-        try:
-            conn, _ = self.listener.accept()
+            conn, _ = listener.accept()
             conn.settimeout(0.3)
             data = conn.recv(32).decode("utf-8", "replace").strip()
             conn.close()
@@ -1163,18 +1250,14 @@ class App:
         if self.closing:
             return
         self.closing = True
+        self.monitors.disconnect(self.monitor_signal)
+        for monitor, signal in self.geometry_signals:
+            monitor.disconnect(signal)
+        GLib.source_remove(self.layout_timer)
         if self.menu_popover is not None and self.menu_popover.get_parent() is not None:
             self.menu_popover.unparent()
         try:
             self.watch.shutdown()
-        except Exception:
-            pass
-        try:
-            if self.listener:
-                self.listener.close()
-            p = _socket_path()
-            if os.path.exists(p):
-                os.unlink(p)
         except Exception:
             pass
         try:
@@ -1196,11 +1279,10 @@ class App:
 def send_command(cmd: str) -> bool:
     path = _socket_path()
     try:
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(0.4)
-        s.connect(path)
-        s.sendall((cmd + "\n").encode())
-        s.close()
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(0.4)
+            s.connect(path)
+            s.sendall((cmd + "\n").encode())
         return True
     except OSError:
         return False
@@ -1212,36 +1294,50 @@ def main(argv: list[str]) -> int:
         print("HachiPet Linux 需要 XWayland（Wayland 会话里没有 DISPLAY）；"
               "请在支持 XWayland 的会话里运行。", file=sys.stderr)
         return 3
-    # 短命令：--show / --toggle / --quit，发送给正在运行的实例
-    if len(argv) == 2 and argv[1] in ("--show", "--toggle", "--quit"):
-        ok = send_command(argv[1][2:])
-        if ok:
-            return 0
-        if argv[1] == "--quit":
-            return 0
     if len(argv) > 1 and not (len(argv) == 2 and argv[1] in ("--show", "--toggle", "--quit")):
         print("用法: linux/hachipet.py [--show|--toggle|--quit]", file=sys.stderr)
         return 2
-    testing = os.environ.get("HACHIPET_TEST_MODE") == "1"
-    if not testing:
-        # 已经有一个实例：默认启动等价于 —show（把躲起来的叫出来）
-        target = argv[1][2:] if len(argv) == 2 else "show"
+    target = argv[1][2:] if len(argv) == 2 else "show"
+    if send_command(target) or target == "quit":
+        return 0
+    try:
+        with _command_socket() as listener:
+            if listener is not None:
+                return _run_application(listener)
+    except OSError as exc:
+        print(f"无法使用桌宠命令端点：{exc.strerror or exc}", file=sys.stderr)
+        return 1
+    # 另一进程可能刚取得锁，尚未 listen。等它就绪再转发原命令。
+    for _ in range(20):
         if send_command(target):
             return 0
+        time.sleep(0.05)
+    print("已有桌宠实例，但未能发送命令", file=sys.stderr)
+    return 1
+
+
+def _run_application(listener) -> int:
     GLib.set_prgname("hachipet")
     GLib.set_application_name(APP_NAME)
     application = Gtk.Application(
         application_id="dev.jestions.HachiPet.Linux",
         flags=Gio.ApplicationFlags.NON_UNIQUE)
-    hosts = []
+    watch_id = None
 
     def activate(application):
+        nonlocal watch_id
+        if watch_id is not None:
+            return
         host = App(application)
         host._start_poll()
-        hosts.append(host)
+        watch_id = GLib.io_add_watch(listener.fileno(), GLib.IO_IN, host._on_connection, listener)
 
     application.connect("activate", activate)
-    return application.run([sys.argv[0]])
+    try:
+        return application.run([sys.argv[0]])
+    finally:
+        if watch_id is not None:
+            GLib.source_remove(watch_id)
 
 
 if __name__ == "__main__":

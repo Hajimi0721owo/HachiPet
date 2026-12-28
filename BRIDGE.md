@@ -28,7 +28,7 @@ Linux 多屏时设置 `window.petMovingView = true`，窗口覆盖桌面，外�
 | agents(list) | 每项含 id、who、start 和 working。id 是观察期间的随机编号，who 是 Claude Code、Codex、Antigravity 或 DeepSeek Harness，start 用 Unix 秒。仅正常收工行附 end，表示钩子收工的 Unix 秒。working 为布尔值，各来源都可用 null 表示暂时未知。页面看不到来源的原始标识 |
 | stopAgents(who?) | 撤掉指定来源的任务、待报、气泡及排队中的报信声。无参数表示全部。原生端先关闭相应入口 |
 | user(seconds, watching) | 观察期间的键鼠空闲时长及视频判断。Windows 的 watching 固定为 false |
-| setScreens(screens) | Windows 更新显示器布局，回到主屏工作区。单屏传 `null` |
+| setScreens(screens) | Windows 和 Linux 更新显示器布局，回到主屏工作区。单屏传 `null` |
 | pointer(x,y) | 光标相对窗口的位置，可在窗口外 |
 | setSize、home、skin | 0.75、1 或 1.4 倍。坐着时回到右侧。原版用 anime，糖猫玩偶用 tang，人形用 human |
 | act(name?) | 无参数随机挑选。只允许当前皮肤支持的动作，人形禁用长度和快进，跳舞只在糖猫可选 |
