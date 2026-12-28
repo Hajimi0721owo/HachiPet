@@ -8,7 +8,7 @@ extension App: NSMenuDelegate {
             ("陪我等 AI", "observe"),
             ("长度", ""), ("不变长", "PET.grow('none')"), ("一点点（你走开才长）", "PET.grow('little')"), ("随便长", "PET.grow('free')"), nil,
             ("出声", "PET.mute(PET.sound.on)"), nil,
-            ("原版", "PET.skin('anime')"), ("糖猫玩偶", "PET.skin('tang')"), ("人形", "PET.skin('human')"), ("龙娘", "PET.skin('gpt')"), ("龙娘（人形）", "PET.skin('gpt_doll')"), ("龙娘（礼服）", "PET.skin('gpt_human')"), ("大肥鱼", "PET.skin('fish')"), nil,
+            ("原版", "PET.skin('anime')"), ("糖猫玩偶", "PET.skin('tang')"), ("人形", "PET.skin('human')"), ("龙娘", "PET.skin('gpt')"), ("龙娘（人形）", "PET.skin('gpt_doll')"), ("龙娘（礼服）", "PET.skin('gpt_human')"), ("大肥鱼", "PET.skin('fish')"), ("双宠同屏", ""), nil,
             ("小只", "PET.setSize(0.75)"), ("刚好", "PET.setSize(1)"), ("大只", "PET.setSize(1.4)"), nil,
             ("叫她回来", "PET.home()"),
         ]
@@ -16,6 +16,7 @@ extension App: NSMenuDelegate {
         for r in rows {
             guard let (name, code) = r else { menu.addItem(.separator()); continue }
             if name == "小动作" { menu.addItem(actMenu()); continue }
+            if name == "双宠同屏" { menu.addItem(buddyMenu()); continue }
             let i = NSMenuItem(title: name, action: #selector(run(_:)), keyEquivalent: ""); i.target = self; i.representedObject = code; menu.addItem(i)
             if code == "observe" {
                 i.action = nil
@@ -45,8 +46,17 @@ extension App: NSMenuDelegate {
         }
         top.submenu = sub; return top
     }
+    static let buddies = [("关闭（单只）", ""), ("原版", "anime"), ("糖猫玩偶", "tang"), ("人形", "human"), ("龙娘", "gpt"), ("龙娘（人形）", "gpt_doll"), ("龙娘（礼服）", "gpt_human"), ("大肥鱼", "fish")]
+    func buddyMenu() -> NSMenuItem {
+        let top = NSMenuItem(title: "双宠同屏", action: nil, keyEquivalent: ""), sub = NSMenu(); sub.autoenablesItems = false
+        for (idx, (name, id)) in App.buddies.enumerated() {
+            if idx == 1 { sub.addItem(.separator()) }
+            let i = NSMenuItem(title: name, action: #selector(run(_:)), keyEquivalent: ""); i.target = self; i.representedObject = "PET.buddy('\(id)')"; i.identifier = .init(id); sub.addItem(i)
+        }
+        top.submenu = sub; return top
+    }
     func menuNeedsUpdate(_ m: NSMenu) {
-        let yes = { (k: String) in self.state[k] as? Bool == true }, size = state["size"] as? Double ?? 1, skin = state["skin"] as? String ?? "anime", grow = state["grow"] as? String ?? "little"
+        let yes = { (k: String) in self.state[k] as? Bool == true }, size = state["size"] as? Double ?? 1, skin = state["skin"] as? String ?? "anime", buddy = state["buddy"] as? String ?? "", grow = state["grow"] as? String ?? "little"
         let isDragon = skin == "gpt" || skin == "gpt_doll" || skin == "gpt_human"
         let eatLabel = isDragon ? "吃溏心蛋" : skin == "fish" ? "吃白米饭" : "吃小鱼干"
         if let sub = m.items.first(where: { $0.title == "小动作" })?.submenu {
@@ -57,11 +67,18 @@ extension App: NSMenuDelegate {
                 if let can = can { i.isEnabled = id.isEmpty || can.contains(id) }
             }
         }
+        if let sub = m.items.first(where: { $0.title == "双宠同屏" })?.submenu {
+            for i in sub.items where !i.isSeparatorItem {
+                let id = i.identifier?.rawValue ?? ""
+                i.state = id == buddy ? .on : .off
+                i.isEnabled = ready
+            }
+        }
         let long = state["long"] as? Bool ?? true; m.autoenablesItems = false        // 人形不会变长：和长度有关的几项灰掉
         let toyLabel = isDragon ? "逗龙棒" : skin == "fish" ? "逗鱼棒" : "逗猫棒"
         let tossLabel = isDragon ? "抛一颗溏心蛋" : skin == "fish" ? "抛一碗白米饭" : "抛一条小鱼干"
         for i in m.items {
-            if i.action == #selector(run(_:)) || i.title == "小动作" { i.isEnabled = ready }        // 她还没起来：要她做的事先灰着，退出一直能点
+            if i.action == #selector(run(_:)) || i.title == "小动作" || i.title == "双宠同屏" { i.isEnabled = ready }        // 她还没起来：要她做的事先灰着，退出一直能点
             if (i.representedObject as? String) == "PET.toy(!PET.toyNow.on)" {
                 i.title = yes("toy") ? "收起\(toyLabel)" : "拿出\(toyLabel)"
                 continue

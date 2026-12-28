@@ -25,6 +25,7 @@ namespace HachiPet
         public double size { get; set; }
         public bool muted { get; set; }
         public string skin { get; set; }
+        public string buddy { get; set; }
         public string grow { get; set; }
         public bool? @long { get; set; }
         public string[] acts { get; set; }
@@ -617,6 +618,29 @@ namespace HachiPet
             parent.DropDownItems.Add(item);
         }
 
+        private ToolStripMenuItem BuddyMenu()
+        {
+            var buddies = new ToolStripMenuItem("双宠同屏");
+            AddBuddy(buddies, "关闭（单只）", "");
+            buddies.DropDownItems.Add(new ToolStripSeparator());
+            AddBuddy(buddies, "原版", "anime");
+            AddBuddy(buddies, "糖猫玩偶", "tang");
+            AddBuddy(buddies, "人形", "human");
+            AddBuddy(buddies, "龙娘", "gpt");
+            AddBuddy(buddies, "龙娘（人形）", "gpt_doll");
+            AddBuddy(buddies, "龙娘（礼服）", "gpt_human");
+            AddBuddy(buddies, "大肥鱼", "fish");
+            return buddies;
+        }
+
+        private void AddBuddy(ToolStripMenuItem parent, string label, string id)
+        {
+            string script = "PET.buddy('" + id + "')";
+            var item = new ToolStripMenuItem(label) { Tag = id };
+            item.Click += async delegate { await web.ExecuteScriptAsync(script); };
+            parent.DropDownItems.Add(item);
+        }
+
         private void BuildMenuItems()
         {
             var toy = Command("拿出逗猫棒", () => state.toy ? "PET.toy(false)" : "PET.toy(true)");
@@ -637,6 +661,8 @@ namespace HachiPet
             var gptDoll = Command("龙娘（人形）", () => "PET.skin('gpt_doll')");
             var gptHuman = Command("龙娘（礼服）", () => "PET.skin('gpt_human')");
             var fish = Command("大肥鱼", () => "PET.skin('fish')");
+            var buddies = BuddyMenu();
+            menu.Items.Add(buddies);
             var sound = Command("出声", () => state.muted ? "PET.mute(false)" : "PET.mute(true)");
             menu.Items.Add(new ToolStripSeparator());
             var small = Command("小只", () => "PET.setSize(0.75)");
@@ -672,6 +698,12 @@ namespace HachiPet
                 gptDoll.Checked = state.skin == "gpt_doll";
                 gptHuman.Checked = state.skin == "gpt_human";
                 fish.Checked = state.skin == "fish";
+                string curBuddy = state.buddy ?? "";
+                foreach (ToolStripItem entry in buddies.DropDownItems)
+                {
+                    var b = entry as ToolStripMenuItem;
+                    if (b != null) b.Checked = (string)b.Tag == curBuddy;
+                }
                 sound.Checked = !state.muted;
                 small.Checked = state.size == 0.75;
                 medium.Checked = state.size == 1 || state.size == 0;

@@ -182,6 +182,10 @@ export const sound = {
     if (dirChanged) dropLines();
     if (ctx) loadDir(voiceDir, extraLines);
   },
+  preload(dir, extra = []) {
+    if (!ctx) return;
+    loadDir(dir || 'voice', Array.isArray(extra) ? extra : []);
+  },
   get state() { return ctx?.state; },
   get loaded() { return Object.keys(curBufs()).length; },
   cancelInteraction() { cancel(true); },
@@ -236,6 +240,34 @@ export const sound = {
       if (own) said[key] = start + own;
       onStart?.();
     }, report);
+  },
+  // 用指定角色的语音包说话（双宠同屏时让搭档用自己的声线，不切换主宠语音目录）
+  sayFrom(dir, extra, names, { gap = 5, force = false, own = 0 } = {}) {
+    if (!audible()) return false;
+    const reqDir = dir || 'voice', wall = performance.now(), key = `${reqDir}:${names}`;
+    if (!force && (voice || pending.some(item => item.kind === 'line' && wall < item.until) ||
+        wall / 1000 < Math.max(nextAt, said[key] ?? 0))) return false;
+    ready();
+    loadDir(reqDir, Array.isArray(extra) ? extra : []);
+    const bag = (bufsByDir[reqDir] ??= {});
+    const alternate = own && Array.isArray(names) && names.length > 1;
+    const choices = [].concat(names).filter(name => bag[name] && (!alternate || name !== last[key]));
+    if (!choices.length) return false;
+    const selected = choices[Math.floor(Math.random() * choices.length)];
+    return request('line', () => {
+      if (!audible()) return;
+      if (voice) voice.node.stop();
+      const node = ctx.createBufferSource();
+      node.buffer = bag[selected];
+      node.connect(out);
+      node.onended = () => { if (voice?.node === node) voice = null; };
+      node.start();
+      voice = { node, report: null, long: false };
+      const start = performance.now() / 1000;
+      if (alternate) last[key] = selected;
+      nextAt = start + node.buffer.duration + gap;
+      if (own) said[key] = start + own;
+    }, false);
   },
   blip(f0, f1, dur = .12, vol = .16, type = 'sine') {
     if (!audible()) return;

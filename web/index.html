@@ -11,10 +11,12 @@ canvas{position:absolute;left:0;top:0;transform-origin:0 0;transition:opacity .2
 .pill:not(.on){visibility:hidden}
 .pill b{font-size:20px;color:#d6457f;font-variant-numeric:tabular-nums}
 #tag{padding:5px 13px 6px;transition:opacity .18s} .on{opacity:1!important}
-#say{padding:9px 18px 10px;text-align:center;transition:opacity .16s}
-#say strong{display:block;font-size:18px;color:#d6457f} #say:not(.on) i{display:none}
-#say i{position:absolute;left:50%;bottom:-9px;width:13px;height:13px;margin-left:-8px;background:#fffaf6;border:solid #2b2350;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.say{padding:9px 18px 10px;text-align:center;transition:opacity .16s}
+.say strong{display:block;font-size:18px;color:#d6457f} .say:not(.on) i{display:none}
+.say i{position:absolute;left:50%;bottom:-9px;width:13px;height:13px;margin-left:-8px;background:#fffaf6;border:solid #2b2350;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+#say2{background:#f9f6ff} #say2 strong{color:#6f4ce6} #say2 i{background:#f9f6ff}
 </style>
 <canvas id="c"></canvas><div id="tag" class="pill"></div>
-<div id="say" class="pill"><strong></strong><span></span><i></i></div>
+<div id="say" class="pill say"><strong></strong><span></span><i></i></div>
+<div id="say2" class="pill say"><strong></strong><span></span><i></i></div>
 <script type="module" src="pet.js"></script></html>
