@@ -18,13 +18,23 @@ HUMAN_SKITS = {
     "magic": ["magic_a", "magic_b"],
     "blow": ["blow"],
 }
+DRAGON_DOLL_SKITS = {
+    "eat": FISH,
+    "bath": ["bath_a", "bath_b"],
+    "stretch": ["stretch"],
+    "spin": ["stand", "spin_a", "spin_b", "spin_c", "pose"],
+    "doze": ["doze", "startle"],
+    "game": ["game_a", "game_b"],
+    "magic": ["magic_a", "magic_b"],
+    "blow": ["blow"],
+}
 SKITS = {
     "anime": {"eat": FISH, "bath": ["bath_a", "bath_b"]},
     "tang": {"dance": []},
     "human": HUMAN_SKITS,
     "gpt": {"eat": FISH, "bath": ["bath_a", "bath_b"]},
-    "gpt_doll": HUMAN_SKITS,
-    "gpt_human": HUMAN_SKITS,
+    "gpt_doll": DRAGON_DOLL_SKITS,
+    "gpt_human": DRAGON_DOLL_SKITS,
     "fish": {
         "eat": FISH,
         "bath": ["bath_a", "bath_b"],

@@ -180,6 +180,8 @@ review-*.txt
 !/web/art/gpt/sit_hug.png
 !/web/art/gpt/sit_sleep.png
 !/web/art/gpt/toy_fish.png
+!/web/art/gpt_doll/bath_a.png
+!/web/art/gpt_doll/bath_b.png
 !/web/art/gpt_doll/blow.png
 !/web/art/gpt_doll/dizzy.png
 !/web/art/gpt_doll/doze.png
@@ -213,6 +215,8 @@ review-*.txt
 !/web/art/gpt_doll/toy_fish.png
 !/web/art/gpt_doll/work_a.png
 !/web/art/gpt_doll/work_b.png
+!/web/art/gpt_human/bath_a.png
+!/web/art/gpt_human/bath_b.png
 !/web/art/gpt_human/blow.png
 !/web/art/gpt_human/dizzy.png
 !/web/art/gpt_human/doze.png
