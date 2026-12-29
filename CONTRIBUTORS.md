@@ -5,3 +5,4 @@
 - [@shadiu114514](https://github.com/shadiu114514) · 参与修复并验证了 Windows 上的鼠标穿透问题 · [PR #1](https://github.com/Hajimi0721owo/HachiPet/pull/1)
 - [@Jestions-dev](https://github.com/Jestions-dev) · 修复 Windows 上桌宠右键菜单点击其他窗口后不关闭的问题 · [PR #8](https://github.com/Hajimi0721owo/HachiPet/pull/8)
 - [@Jestions-dev](https://github.com/Jestions-dev) · 设计并实现 DeepSeek Harness（DSH）接入方案：新增 `dsh` 来源、host 插件与按会话配对，并完成 Windows 真机验证 · [PR #9](https://github.com/Hajimi0721owo/HachiPet/pull/9)
+- [@Jestions-dev](https://github.com/Jestions-dev) · 为 Linux 添加原生 GTK4 + WebKitGTK 6 外壳、Hooks 3 FIFO 传输和实机验证 · [PR #12](https://github.com/Hajimi0721owo/HachiPet/pull/12)
