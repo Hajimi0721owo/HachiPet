@@ -55,8 +55,8 @@ VOICE_EXTRA = {
     "gpt": VOICE_SKIT + VOICE_DOLL + VOICE_BUDDY,
     "fish": VOICE_SKIT + VOICE_BUDDY,
 }
-POSES = "hang laser_a laser_b noodle_free noodle_held noodle_panic noodle_reach noodle_work sit sit_happy sit_hug sit_sleep spicy_a spicy_b toy_fish".split()
-HUMAN = "dizzy held_a held_b hide laser_a laser_b lazy_a lazy_b pout reach shy sit sit_blink sit_happy sit_hug sit_sleep spicy_a spicy_b stand startle toy_fish work_a work_b".split()      # 人形不变长，没有长条图
+POSES = "ball_a ball_b hang laser_a laser_b noodle_free noodle_held noodle_panic noodle_reach noodle_work sit sit_happy sit_hug sit_sleep spicy_a spicy_b toy_fish".split()
+HUMAN = "ball_a ball_b dizzy held_a held_b hide laser_a laser_b lazy_a lazy_b pout reach shy sit sit_blink sit_happy sit_hug sit_sleep spicy_a spicy_b stand startle toy_fish work_a work_b".split()      # 人形不变长，没有长条图
 DOCUMENTS = [
     "LICENSE", "VOICE_LICENSE.md", "ARTWORK_LICENSE.md", "LICENSES/CC-BY-NC-SA-4.0.txt",
     "AGENTS.md", "CHANGELOG.md", "WAIT_AI.txt", "GUIDE.md", "PAIRING.md", "tools/hachipet_hook.py", "tools/hook_config.py",

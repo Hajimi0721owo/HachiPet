@@ -158,6 +158,8 @@ review-*.txt
 *.gif
 *.png
 !/docs/cover.png
+!/web/art/human/ball_a.png
+!/web/art/human/ball_b.png
 !/web/art/human/blow.png
 !/web/art/human/dizzy.png
 !/web/art/human/doze.png
@@ -195,6 +197,8 @@ review-*.txt
 !/web/art/human/toy_fish.png
 !/web/art/human/work_a.png
 !/web/art/human/work_b.png
+!/web/art/anime/ball_a.png
+!/web/art/anime/ball_b.png
 !/web/art/anime/bath_a.png
 !/web/art/anime/bath_b.png
 !/web/art/anime/eat_a.png
@@ -216,6 +220,8 @@ review-*.txt
 !/web/art/anime/spicy_a.png
 !/web/art/anime/spicy_b.png
 !/web/art/anime/toy_fish.png
+!/web/art/tang/ball_a.png
+!/web/art/tang/ball_b.png
 !/web/art/tang/hang.png
 !/web/art/tang/laser_a.png
 !/web/art/tang/laser_b.png
@@ -231,6 +237,8 @@ review-*.txt
 !/web/art/tang/spicy_a.png
 !/web/art/tang/spicy_b.png
 !/web/art/tang/toy_fish.png
+!/web/art/gpt/ball_a.png
+!/web/art/gpt/ball_b.png
 !/web/art/gpt/bath_a.png
 !/web/art/gpt/bath_b.png
 !/web/art/gpt/eat_a.png
@@ -252,6 +260,8 @@ review-*.txt
 !/web/art/gpt/spicy_a.png
 !/web/art/gpt/spicy_b.png
 !/web/art/gpt/toy_fish.png
+!/web/art/gpt_doll/ball_a.png
+!/web/art/gpt_doll/ball_b.png
 !/web/art/gpt_doll/bath_a.png
 !/web/art/gpt_doll/bath_b.png
 !/web/art/gpt_doll/blow.png
@@ -291,6 +301,8 @@ review-*.txt
 !/web/art/gpt_doll/toy_fish.png
 !/web/art/gpt_doll/work_a.png
 !/web/art/gpt_doll/work_b.png
+!/web/art/gpt_human/ball_a.png
+!/web/art/gpt_human/ball_b.png
 !/web/art/gpt_human/bath_a.png
 !/web/art/gpt_human/bath_b.png
 !/web/art/gpt_human/blow.png
@@ -330,6 +342,8 @@ review-*.txt
 !/web/art/gpt_human/toy_fish.png
 !/web/art/gpt_human/work_a.png
 !/web/art/gpt_human/work_b.png
+!/web/art/fish/ball_a.png
+!/web/art/fish/ball_b.png
 !/web/art/fish/bath_a.png
 !/web/art/fish/bath_b.png
 !/web/art/fish/blow.png

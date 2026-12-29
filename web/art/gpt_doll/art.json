@@ -68,7 +68,9 @@
   "spicy_a",
   "spicy_b",
   "laser_a",
-  "laser_b"
+  "laser_b",
+  "ball_a",
+  "ball_b"
  ],
  "headRatio": 1.1594,
  "side": 722.2,
@@ -352,6 +354,22 @@
    "top": 28.0,
    "foot": 1228.0,
    "bodyW": 1018.0
+  },
+  "ball_a": {
+   "w": 1254.0,
+   "h": 1254.0,
+   "cx": 628.0,
+   "top": 28.0,
+   "foot": 1228.0,
+   "bodyW": 1044.0
+  },
+  "ball_b": {
+   "w": 1254.0,
+   "h": 1254.0,
+   "cx": 612.0,
+   "top": 28.0,
+   "foot": 1228.0,
+   "bodyW": 1052.0
   }
  },
  "spots": {

@@ -26,6 +26,7 @@ let time = 0, happy = 0, blink = 3, tagT = 0, rec = 0, press = null, mouse = { x
 let grabSnack = false, snackHopT = 0, snackStreak = 0, snackEatAt = 0, snackEatPending = false;
 let spicyT = 0, spicyHopCd = 0, spicyFxCd = 0;
 let laserPounceT = 0, laserConfuseT = 0;
+let ballKickT = 0, ballCheerT = 0, ballKickDir = 1;
 const laser = new Laser(), ball = new Ball(size), rain = new SnackRain(size); let laserSt = {}, ballSt = {}, rainSt = {}, rainMainTarget = null, grabBall = false;
 const rainStatEl = document.getElementById('rainStat'), rainAutoBtn = document.getElementById('rainAutoBtn'), rainPepperBtn = document.getElementById('rainPepperBtn'), rainCloseBtn = document.getElementById('rainCloseBtn'), rainPopsEl = document.getElementById('rainPops');
 let buddy = null, buddySwap = 0, grabBuddy = false, snackWinsMain = 0, snackWinsBuddy = 0;
@@ -255,7 +256,7 @@ const SCALE = [523, 587, 659, 784, 880, 1046, 1175, 1319, 1568, 1760];
 function tossSnack() {
   sound.init(); endSkit();
   if (soon) { soon = null; brain.busy = false; }
-  if (toy.on || laser.on || ball.on || rain.on) { toy.on = false; laser.off(); ball.off(); grabBall = false; if (rain.on) closeRainSilent(); state(); }
+  if (toy.on || laser.on || ball.on || rain.on) { toy.on = false; laser.off(); laserPounceT = 0; laserConfuseT = 0; ball.off(); ballKickT = 0; ballCheerT = 0; buddy?.onBallOff(); grabBall = false; if (rain.on) closeRainSilent(); state(); }
   if (body.act) body.sitDown();
   brain.wake(); brain.rest = 0; brain.hug = 0;
   const side = body.F.x > W / 2 ? -1 : 1;
@@ -370,7 +371,7 @@ function setLaser(v) {
   if (v) {
     sound.init(); endSkit();
     if (soon) { soon = null; brain.busy = false; }
-    toy.on = false; ball.off(); grabBall = false; snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false; if (rain.on) closeRainSilent();
+    toy.on = false; ball.off(); ballKickT = 0; ballCheerT = 0; buddy?.onBallOff(); grabBall = false; snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false; if (rain.on) closeRainSilent();
     if (body.act) body.sitDown();
     brain.wake(); brain.rest = 0; brain.hug = 0; brain.home = false;
     laserSt = {}; laserPounceT = 0; laserConfuseT = 0;
@@ -401,7 +402,7 @@ function setBall(v) {
     toy.on = false; laser.off(); laserPounceT = 0; laserConfuseT = 0; snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false; if (rain.on) closeRainSilent();
     if (body.act) body.sitDown();
     brain.wake(); brain.rest = 0; brain.hug = 0; brain.home = false;
-    ballSt = {}; grabBall = false;
+    ballSt = {}; grabBall = false; ballKickT = 0; ballCheerT = 0; buddy?.onBallOff();
     const side = body.F.x > W / 2 ? -1 : 1;
     const x0 = buddy ? W * .5 : Math.min(W - 140, Math.max(140, body.F.x + side * 170 * size));
     const y0 = Math.max(120, body.floor - body.dim.sitH * 1.9);
@@ -412,9 +413,12 @@ function setBall(v) {
     state(); wake();
   } else {
     if (!ball.on) return;
+    const hadRally = ball.rally >= 3;
     grabBall = false; ball.off(); ballSt = {};
+    ballKickT = 0; ballCheerT = hadRally ? 1.25 : 0;
+    buddy?.onBallOff(hadRally);
     document.body.classList.remove('grabbing');
-    fx.dust(ball.x, body.floor, 5);
+    fx.dust(body.F.x, body.floor, 5);
     state(); wake();
   }
 }
@@ -423,6 +427,14 @@ function handleBallKick(res, kicker) {
   sound.blip(f * .75, f * 1.15, .09, .12, 'triangle');
   if (res.rally > ballBest) { ballBest = res.rally; store.set('ballBest', ballBest); }
   const isMilestone = res.rally === 1 || res.rally % 5 === 0;
+  const kDir = Math.sign(ball.vx) || (kicker ? 1 : -1);
+  if (kicker) {
+    kicker.ballKickT = .46; kicker.ballKickDir = kDir;
+    kicker.ballCheerT = res.rally % 5 === 0 ? 1.85 : (res.isPass || res.isAir || res.rally >= 2 ? 1.15 : 0);
+  } else {
+    ballKickT = .46; ballKickDir = kDir;
+    ballCheerT = res.rally % 5 === 0 ? 1.85 : (res.isPass || res.isAir || res.rally >= 2 ? 1.15 : 0);
+  }
   if (!isMilestone) return;
   const meta = kicker ? kicker.cfg.meta : cfg.meta;
   const [big, small] = voiceLine(meta, 'ball_a');
@@ -473,7 +485,7 @@ function setRain(v) {
   if (v) {
     sound.init(); endSkit();
     if (soon) { soon = null; brain.busy = false; }
-    toy.on = false; laser.off(); laserPounceT = 0; laserConfuseT = 0; ball.off(); grabBall = false; snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false;
+    toy.on = false; laser.off(); laserPounceT = 0; laserConfuseT = 0; ball.off(); ballKickT = 0; ballCheerT = 0; buddy?.onBallOff(); grabBall = false; snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false;
     if (body.act) body.sitDown();
     brain.wake(); brain.rest = 0; brain.hug = 0; brain.home = false;
     rainSt = {}; rainMainTarget = null;
@@ -625,6 +637,12 @@ function sim(dt) {
       });
     }
   }
+  if (ballKickT > 0) ballKickT = Math.max(0, ballKickT - dt);
+  if (ballCheerT > 0) {
+    ballCheerT = Math.max(0, ballCheerT - dt);
+    if (press || (ball.on && !body.planted)) ballCheerT = 0;
+    else if (ball.on && ballCheerT < .9 && Math.abs(body.F.vx) > 155 && (!buddy || ball.x >= W * .46)) ballCheerT = 0;
+  }
   if (rain.on) {
     for (const ev of rain.step(dt, W, H, body.floor)) {
       if (ev.type === 'spark') fx.add('spark', ev.item.x, ev.item.y, { vx: (Math.random() - .5) * 35, vy: -22, r: 5.5, life: .36 });
@@ -722,6 +740,11 @@ function look() {
   if (body.mode === 'sit') {
     if (laserConfuseT > 0 && cfg.tex.laser_b) return 'laser_b';
     if ((laserPounceT > 0 || (laser.on && !press)) && cfg.tex.laser_a) return 'laser_a';
+    if (ballKickT > 0 && cfg.tex.ball_a) return 'ball_a';
+    if (ball.on && !press && !body.planted && cfg.tex.ball_a) return 'ball_a';
+    if (ballCheerT > 0 && cfg.tex.ball_b) return 'ball_b';
+    if (ball.on && !press && (Math.abs(body.F.vx) > 110 || (!buddy && ball.vy > 0) || (buddy && ball.x >= W * .46)) && cfg.tex.ball_a) return 'ball_a';
+    if (ball.on && !press && buddy && ball.x < W * .46 && cfg.tex.ball_b) return 'ball_b';
   }
   if (cfg.doll) return doll.look(body, brain, { happy, blink, time });
   if (body.mode === 'sit') return brain.hug > 0 ? 'sit_hug' : brain.asleep ? 'sit_sleep' : body.pull || happy > 0 ? 'sit_happy' : blink < 0 && cfg.tex.sit_blink ? 'sit_blink' : 'sit';     // 糖猫不眨眼：两条横线就是她的眼睛
@@ -742,7 +765,10 @@ function draw() {
   const sit = body.mode === 'sit', wide = sit ? c.bodyW * sS * 1.05 : body.act ? body.act.wide : cfg.noodle.bodyW * sN * 2;
   const laserLean = laserConfuseT > 0 ? Math.sin(time * 8.5) * .085
     : laser.on && !press ? Math.max(-.14, Math.min(.14, (laser.x - body.F.x) / 420 + body.F.vx / 4800)) : 0;
-  const rock = spicyT > 0 ? Math.sin(time * 52) * .095 : laserLean || (cfg.doll ? doll.rock : 0);
+  const ballLean = ballKickT > 0 ? ballKickDir * .14 * (ballKickT / .46)
+    : l === 'ball_b' ? Math.sin(time * 11) * .078
+    : ball.on && !press ? Math.max(-.13, Math.min(.13, (ball.x - body.F.x) / 480 + body.F.vx / 5200)) : 0;
+  const rock = spicyT > 0 ? Math.sin(time * 52) * .095 : laserLean || ballLean || (cfg.doll ? doll.rock : 0);
   const seat = sit ? sitRows(body, skit?.layers ? cfg.sit : c, sS, time, rock) : null, dance = sit && skit?.on && skit.layers?.(body, sS, seat, cfg.tex.sit);
   const mesh = dance ? dance.map(l => l[0]) : sit ? [seat] : cfg.doll ? [dollMesh(body, l === 'reach' ? cfg.reach : cfg.noodle, sN)] : noodleMesh(body, l === 'hang' ? cfg.hang : l === 'noodle_reach' ? cfg.reach : cfg.noodle, sN, cfg.fur), sh = shadowRows(body, wide, dance ? skit.lift(sS) : 0);
   const zs = l === 'sit_sleep' ? zRows(body.F.x + cfg.sit.bodyW * sS * .3, body.F.y - (cfg.sleep.foot - cfg.sleep.top) * sS + 2, time) : [];
@@ -816,7 +842,7 @@ function frame(dt) { for (let left = dt; left > 1e-6; left -= .25) sim(Math.min(
 
 // 省电：画面动多快就画多快。坐着喘气、站着慢慢长一秒最多挪 3 个点，8 帧就看不出断，睡着 6 帧；被逗、在跳、在收回去时满帧
 let prev = performance.now(), raf = 0, timer = 0, manual = false;
-const calm = () => (body.mode === 'sit' && !body.pull && body.planted && !body.wobbly && Math.abs(body.qv) < .05 || body.grow && !body.grow.back && Math.abs(body.grow.v) < 16 && body.jelly < .3) && !toy.on && !laser.on && !ball.on && !rain.on && spicyT <= 0 && laserPounceT <= 0 && laserConfuseT <= 0 && !snack.on && !snackEatPending && !bubbleActive && !skit && !fx.lively && happy <= 0 && brain.demoT < 0 && (!buddy || buddy.calm);
+const calm = () => (body.mode === 'sit' && !body.pull && body.planted && !body.wobbly && Math.abs(body.qv) < .05 || body.grow && !body.grow.back && Math.abs(body.grow.v) < 16 && body.jelly < .3) && !toy.on && !laser.on && !ball.on && !rain.on && spicyT <= 0 && laserPounceT <= 0 && laserConfuseT <= 0 && ballKickT <= 0 && ballCheerT <= 0 && !snack.on && !snackEatPending && !bubbleActive && !skit && !fx.lively && happy <= 0 && brain.demoT < 0 && (!buddy || buddy.calm);
 function tick(now) {
   raf = 0; if (manual || document.hidden) return;                                // 熄屏、锁屏、躲起来：一笔都不画
   frame(Math.min(2, Math.max(.001, (now - prev) / 1000))); prev = now;          // 系统有时把定时器压到一秒一两次：时间照真的走，拆成小步算，不然她的钟会越走越慢
@@ -834,7 +860,7 @@ async function skin(v) {
   sound.cancelInteraction();
   const n = ++swap, c = await loadSkin(gl, v); if (n !== swap) return dropSkin(gl, c);       // 连点两下只认最后一次
   endSkit();
-  spicyT = 0; laserPounceT = 0; laserConfuseT = 0;
+  spicyT = 0; laserPounceT = 0; laserConfuseT = 0; ballKickT = 0; ballCheerT = 0;
   snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false; snackWinsMain = snackWinsBuddy = 0; bubbleActive = false; bubbleScore = 0; bubbleTagT = 0;
   if (soon) {
     soon = null;
@@ -885,7 +911,7 @@ window.PET = {
   },
   agents(l) { brain.agents(l, Date.now() / 1000); }, pointer(x, y) { mouse = { x, y }; if (grabSnack) snack.moveAim(x, y, W, body.floor); if (grabBall) ball.drag(x, y, performance.now(), W, body.floor); if (laser.on) laser.move(x, y); if (rain.on) { rain.movePointer(x, y, .016, W, H); document.body.classList.toggle('rain-sky', rain.inSky(x, y, W, H)); } if (toy.on || laser.on || rain.on || grabSnack || grabBall || fx.soapy || buddy?.fx.soapy || (body.grow && see)) wake(); },
   setSize(v) { size = v; store.set('size', v); build(); state(); wake(); }, home() { if (body.mode === 'sit') { body.halt(); body.F.x = body.wall(W); body.F.y = H - 6; } buddy?.homeBeside(body.F.x); wake(); }, skin, buddy: setBuddy,
-  toy(v) { if (v) { sound.init(); laser.off(); laserPounceT = 0; laserConfuseT = 0; ball.off(); grabBall = false; if (rain.on) closeRainSilent(); snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false; toy.show(mouse.x < 0 ? W / 2 : mouse.x, mouse.y < 0 ? H / 2 : mouse.y); brain.rest = 0; } else toy.on = false; state(); wake(); },
+  toy(v) { if (v) { sound.init(); laser.off(); laserPounceT = 0; laserConfuseT = 0; ball.off(); ballKickT = 0; ballCheerT = 0; buddy?.onBallOff(); grabBall = false; if (rain.on) closeRainSilent(); snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false; toy.show(mouse.x < 0 ? W / 2 : mouse.x, mouse.y < 0 ? H / 2 : mouse.y); brain.rest = 0; } else toy.on = false; state(); wake(); },
   laser: setLaser, get laserNow() { return laser; },
   ball: setBall, get ballNow() { return ball; },
   rain: setRain, get rainNow() { return rain; },
