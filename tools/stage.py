@@ -150,7 +150,7 @@ def stage_files(target):
         packed = {key: skit["pack"] for key, skit in cfg.get("skits", {}).items() if "pack" in skit}
         if packed != ({"dance": "dance"} if skin == "tang" else {}):
             raise SystemExit("Unexpected dance package.")
-    for ride_pack in ("anime_gpt", "human_gpt_doll"):
+    for ride_pack in ("anime_gpt", "anime_gpt_doll", "anime_gpt_human", "human_gpt", "human_gpt_doll", "human_gpt_human"):
         assets.append(f"art/ride/{ride_pack}/art.json")
         assets.extend(f"art/ride/{ride_pack}/{pose}.png" for pose in ("walk_a", "walk_b", "trans", "wtf"))
     assets.extend(dance_files())

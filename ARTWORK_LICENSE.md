@@ -24,7 +24,7 @@
 | `web/art/gpt_doll/` | 龙娘（人形）41 张 PNG，Q 版白裙紫靴双丸子头完整人形贴图（含吃辣双帧 `spicy_*.png`、激光笔双帧 `laser_*.png`、毛线球双帧 `ball_*.png`、互动、敲电脑、摸鱼、拎起、溏心蛋玩具与 8 个小动作，含洗澡两帧）及配套 art.json |
 | `web/art/gpt_human/` | 龙娘（礼服）41 张 PNG，基于原设露肩白龙礼服改编的完整 Q 版人形贴图（含吃辣双帧 `spicy_*.png`、激光笔双帧 `laser_*.png`、毛线球双帧 `ball_*.png`、互动、敲电脑、摸鱼、拎起、溏心蛋玩具与 8 个小动作，含洗澡两帧）及配套 art.json |
 | `web/art/fish/` | 大肥鱼 36 张 PNG，包括基础 12 帧、吃辣双帧（`spicy_*.png`）、激光笔双帧（`laser_*.png`）、毛线球双帧（`ball_*.png`）、白米饭逗鱼棒，以及吃白米饭（`eat_*.png`）、洗澡（`bath_*.png`）、伸懒腰（`stretch.png`）、转圈圈（`stand/spin_*/pose.png`）、打瞌睡（`doze/startle.png`）、打游戏（`game_*.png`）、变魔术（`magic_*.png`）与吹泡泡（`blow.png`）全部小动作图及配套 art.json |
-| `web/art/ride/` | 猫骑龙真·骑乘四帧动画共 8 张 PNG（`anime_gpt/` 原版猫骑原版龙娘 4 帧与 `human_gpt_doll/` 人形猫骑龙娘人形 4 帧，各含 `walk_a.png`、`walk_b.png` 迈步交替、`trans.png` 甜妹翻译与 `wtf.png` 龙娘震惊）及配套 art.json，由社区贡献者 `wpr114514` 改编制作 |
+| `web/art/ride/` | 猫骑龙真·骑乘四帧动画共 6 组 24 张 PNG（`anime_gpt/`、`anime_gpt_doll/`、`anime_gpt_human/`、`human_gpt/`、`human_gpt_doll/`、`human_gpt_human/`，每组含 `walk_a.png`、`walk_b.png`、`trans.png`、`wtf.png` 四帧）及配套 art.json，由社区贡献者 `wpr114514` 改编制作 |
 
 安装包中的同一资源、说明里展示的人物图片，以及对这些美术的裁剪、缩放、合成和其他衍生改编，按对应许可处理。打包脚本、渲染代码和其他独立程序代码适用 [MIT](LICENSE)。语音见[语音许可](VOICE_LICENSE.md)。
 

@@ -3,10 +3,10 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export const isCatSkin = s => s === 'anime' || s === 'human' || s === 'tang';
 export const isDragonSkin = s => s === 'gpt' || s === 'gpt_doll' || s === 'gpt_human';
+export const RIDE_PACKS = ['anime_gpt', 'anime_gpt_doll', 'anime_gpt_human', 'human_gpt', 'human_gpt_doll', 'human_gpt_human'];
 export function ridePackKey(catSkin, dragonSkin) {
-  if (catSkin === 'anime' && dragonSkin === 'gpt') return 'anime_gpt';
-  if (catSkin === 'human' && dragonSkin === 'gpt_doll') return 'human_gpt_doll';
-  return null;
+  const key = `${catSkin}_${dragonSkin}`;
+  return RIDE_PACKS.includes(key) ? key : null;
 }
 
 // 14 套「龙语 → 甜妹人话」四拍传话翻译小剧场（每拍 dur = 实测语音时长 + ~1.1s 自然停顿，与 M4A 逐字一致）
