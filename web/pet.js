@@ -219,20 +219,33 @@ let slept = false;
 function frame(dt) { for (let left = dt; left > 1e-6; left -= .25) sim(Math.min(.25, left)); draw(); label(dt); report(); if (slept !== brain.asleep) { slept = brain.asleep; state(); } }
 
 // 省电：画面动多快就画多快。坐着喘气、站着慢慢长一秒最多挪 3 个点，8 帧就看不出断，睡着 6 帧；被逗、在跳、在收回去时满帧
-let prev = performance.now(), raf = 0, timer = 0, manual = false;
+let prev = performance.now(), raf = null, timer = null, manual = false;
+const paused = () => manual || document.hidden;
 const calm = () => (body.mode === 'sit' && !body.pull && body.planted && !body.wobbly && Math.abs(body.qv) < .05 || body.grow && !body.grow.back && Math.abs(body.grow.v) < 16 && body.jelly < .3) && !toy.on && !skit && !fx.lively && happy <= 0 && brain.demoT < 0;
 function tick(now) {
-  raf = 0; if (manual || document.hidden) return;                                // 熄屏、锁屏、躲起来：一笔都不画
+  raf = timer = null;
+  if (paused()) return;
   frame(Math.min(2, Math.max(.001, (now - prev) / 1000))); prev = now;          // 系统有时把定时器压到一秒一两次：时间照真的走，拆成小步算，不然她的钟会越走越慢
+  if (raf !== null || paused()) return;                                         // 帧内收起逗猫棒、启动小动作时，wake 可能已经排好了下一帧
   if (calm()) timer = setTimeout(() => tick(performance.now()), brain.asleep ? 160 : 120); else raf = requestAnimationFrame(tick);   // 慢的时候不用 rAF：它会让屏幕时钟按 120 赫兹一直走
+}
+function wake() {
+  if (paused() || raf !== null) return;
+  if (timer !== null) { clearTimeout(timer); timer = null; }
+  raf = requestAnimationFrame(tick);
+}
+function syncLoop() {
+  if (!paused()) { prev = performance.now(); wake(); return; }
+  if (raf !== null) cancelAnimationFrame(raf);
+  if (timer !== null) clearTimeout(timer);
+  raf = timer = null;
 }
 addEventListener('pagehide', () => sound.silence());
 addEventListener('visibilitychange', () => {
   if (document.hidden) sound.silence();
-  else { prev = performance.now(); wake(); }
+  syncLoop();
 });
-function wake() { if (manual || raf || document.hidden) return; clearTimeout(timer); raf = requestAnimationFrame(tick); }
-raf = requestAnimationFrame(tick);
+wake();
 let swap = 0;
 async function skin(v) {
   sound.cancelInteraction();
@@ -268,6 +281,6 @@ window.PET = {
   user(still, watching) { const was = brain.away; brain.user(still, watching, Date.now() / 1000); if (was !== brain.away) wake(); },       // 键鼠静了几秒；在放视频 / 演示吗
   demo() { if (cfg.doll) return this.act(); endSkit(); brain.demo(); wake(); },       // 人形不会变长：来个小动作
   act(n, to) { sound.init(); touchT = 12; return act(n ?? pick('any'), to, !!n); }, get acts() { return acts(); }, get skit() { return skit; }, fx, doll,
-  manual(v) { manual = v; if (!v) { prev = performance.now(); wake(); } }, frame, look, ratio,
+  manual(v) { manual = v; syncLoop(); }, frame, look, ratio,
 };
 sound.init(); state(); post({ type: 'ready' });
