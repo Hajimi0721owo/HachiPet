@@ -9,7 +9,7 @@ export function ridePackKey(catSkin, dragonSkin) {
   return null;
 }
 
-// 8 套「龙语 → 甜妹人话」四拍传话翻译小剧场（每拍 dur = 实测语音时长 + ~1.1s 自然停顿，与 M4A 逐字一致）
+// 14 套「龙语 → 甜妹人话」四拍传话翻译小剧场（每拍 dur = 实测语音时长 + ~1.1s 自然停顿，与 M4A 逐字一致）
 export const RIDE_SCRIPTS = [
   {
     id: 'slacker',
@@ -83,17 +83,75 @@ export const RIDE_SCRIPTS = [
       { who: 'dragon', key: 'ride_7_wtf', big: '🐉 喂？！', small: '谁说喂颗蛋就能通宵的？！本龙的算力可不是这么算的！', dur: 5.9, fx: 'angry' },
     ],
   },
+  {
+    id: 'hallucinate',
+    beats: [
+      { who: 'cat', key: 'ride_8_ask', big: '🐱 趴头上递话…', small: '龙龙！主人问刚才那句名言到底是谁说的呀喵？', dur: 5.95, fx: 'note' },
+      { who: 'dragon', key: 'ride_8_raw', big: '🐉 龙娘原话', small: '检索置信度不足，当前知识库未能命中该引文的确切出处，存在虚构风险。', dur: 7.85, fx: 'dots' },
+      { who: 'cat', key: 'ride_8_trans', big: '✨ 翻译完毕喵！', small: '龙龙说这句超级有文化，肯定是古代哪位大诗人写给主人的喵！', dur: 8.2, fx: 'confetti' },
+      { who: 'dragon', key: 'ride_8_wtf', big: '🐉 喂？！', small: '喂！别替本龙一本正经地胡说八道啊，会翻车的！', dur: 5.5, fx: 'angry' },
+    ],
+  },
+  {
+    id: 'apology',
+    beats: [
+      { who: 'cat', key: 'ride_9_ask', big: '🐱 趴头上递话…', small: '龙龙！主人说你刚才改完之后，程序反而彻底跑不起来啦喵！', dur: 5.9, fx: 'note' },
+      { who: 'dragon', key: 'ride_9_raw', big: '🐉 龙娘原话', small: '你指出的非常敏锐，我为引入新的回归缺陷致歉，现重新生成完整方案。', dur: 7.25, fx: 'dots' },
+      { who: 'cat', key: 'ride_9_trans', big: '✨ 翻译完毕喵！', small: '龙龙说她已经光速滑跪认错啦，顺便夸主人眼睛比雷达还尖呢！', dur: 7.85, fx: 'confetti' },
+      { who: 'dragon', key: 'ride_9_wtf', big: '🐉 喂？！', small: '谁光速滑跪了啊！本龙那叫严谨的技术复盘好不好！', dur: 5.45, fx: 'angry' },
+    ],
+  },
+  {
+    id: 'sleep',
+    beats: [
+      { who: 'cat', key: 'ride_10_ask', big: '🐱 趴头上递话…', small: '龙龙！都这么晚了主人还在刷屏幕，快劝主人去睡觉呀喵！', dur: 6.65, fx: 'note' },
+      { who: 'dragon', key: 'ride_10_raw', big: '🐉 龙娘原话', small: '持续剥夺睡眠将导致认知带宽断崖式衰减，强烈建议立即终止夜间用眼。', dur: 7.3, fx: 'dots' },
+      { who: 'cat', key: 'ride_10_trans', big: '✨ 翻译完毕喵！', small: '龙龙说她心疼主人熬夜啦，快盖好被子，明天睡醒再陪我们玩喵！', dur: 8.7, fx: 'confetti' },
+      { who: 'dragon', key: 'ride_10_wtf', big: '🐉 咳……', small: '话糙理不糙，反正不许再熬夜就是了！', dur: 4.55, fx: 'ask' },
+    ],
+  },
+  {
+    id: 'milk_tea',
+    beats: [
+      { who: 'cat', key: 'ride_11_ask', big: '🐱 趴头上递话…', small: '龙龙！主人纠结今天要不要点一杯全糖加料奶茶呀喵？', dur: 5.85, fx: 'note' },
+      { who: 'dragon', key: 'ride_11_raw', big: '🐉 龙娘原话', small: '高糖饮品将显著推升胰岛素波动，从能量守恒角度不具备正向健康收益。', dur: 7.2, fx: 'dots' },
+      { who: 'cat', key: 'ride_11_trans', big: '✨ 翻译完毕喵！', small: '龙龙说开心喝下去的奶茶都是零卡的，今天必须点超大杯加满小料喵！', dur: 8.9, fx: 'confetti' },
+      { who: 'dragon', key: 'ride_11_wtf', big: '🐉 等等？！', small: '能量守恒定律什么时候允许快乐抵消热量了啊？！', dur: 4.9, fx: 'angry' },
+    ],
+  },
+  {
+    id: 'summary',
+    beats: [
+      { who: 'cat', key: 'ride_12_ask', big: '🐱 趴头上递话…', small: '龙龙！主人只要一句话结论，你别又写八百字小作文啦喵！', dur: 6.25, fx: 'note' },
+      { who: 'dragon', key: 'ride_12_raw', big: '🐉 龙娘原话', small: '首先我们需要从三个维度拆解背景，其次结合六大核心抓手展开论述，最后再做个总结。', dur: 8.65, fx: 'dots' },
+      { who: 'cat', key: 'ride_12_trans', big: '✨ 翻译完毕喵！', small: '龙龙说省流版就是一个字，冲！剩下的小作文本喵帮主人全删掉啦！', dur: 9.35, fx: 'confetti' },
+      { who: 'dragon', key: 'ride_12_wtf', big: '🐉 等等？！', small: '等等！本龙辛辛苦苦列了六个抓手，怎么就剩一个字了啊？！', dur: 6.85, fx: 'angry' },
+    ],
+  },
+  {
+    id: 'budget',
+    beats: [
+      { who: 'cat', key: 'ride_13_ask', big: '🐱 趴头上递话…', small: '龙龙！主人看中一个超级喜欢的好东西，问到底买不买呀喵？', dur: 7.15, fx: 'note' },
+      { who: 'dragon', key: 'ride_13_raw', big: '🐉 龙娘原话', small: '经边际效用与现金流折现测算，该非刚需消费项建议进入冷静期评估。', dur: 7.45, fx: 'dots' },
+      { who: 'cat', key: 'ride_13_trans', big: '✨ 翻译完毕喵！', small: '龙龙说早买早享受，千金难买主人开心，快点下单带回家喵！', dur: 9.85, fx: 'confetti' },
+      { who: 'dragon', key: 'ride_13_wtf', big: '🐉 喂？！', small: '喂！主人钱包要是瘪了，今晚可就买不起小鱼干和溏心蛋了啊！', dur: 6.35, fx: 'angry' },
+    ],
+  },
 ];
 
 export const RIDE_CAT_VOICES = [
   'ride_0_ask', 'ride_0_trans', 'ride_1_ask', 'ride_1_trans', 'ride_2_ask', 'ride_2_trans',
   'ride_3_ask', 'ride_3_trans', 'ride_4_ask', 'ride_4_trans', 'ride_5_ask', 'ride_5_trans',
-  'ride_6_ask', 'ride_6_trans', 'ride_7_ask', 'ride_7_trans',
+  'ride_6_ask', 'ride_6_trans', 'ride_7_ask', 'ride_7_trans', 'ride_8_ask', 'ride_8_trans',
+  'ride_9_ask', 'ride_9_trans', 'ride_10_ask', 'ride_10_trans', 'ride_11_ask', 'ride_11_trans',
+  'ride_12_ask', 'ride_12_trans', 'ride_13_ask', 'ride_13_trans',
 ];
 export const RIDE_DRAGON_VOICES = [
   'ride_0_raw', 'ride_0_wtf', 'ride_1_raw', 'ride_1_wtf', 'ride_2_raw', 'ride_2_wtf',
   'ride_3_raw', 'ride_3_wtf', 'ride_4_raw', 'ride_4_wtf', 'ride_5_raw', 'ride_5_wtf',
-  'ride_6_raw', 'ride_6_wtf', 'ride_7_raw', 'ride_7_wtf',
+  'ride_6_raw', 'ride_6_wtf', 'ride_7_raw', 'ride_7_wtf', 'ride_8_raw', 'ride_8_wtf',
+  'ride_9_raw', 'ride_9_wtf', 'ride_10_raw', 'ride_10_wtf', 'ride_11_raw', 'ride_11_wtf',
+  'ride_12_raw', 'ride_12_wtf', 'ride_13_raw', 'ride_13_wtf',
 ];
 
 const loadImg = src => new Promise((ok, no) => {

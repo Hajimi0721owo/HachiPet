@@ -3,12 +3,16 @@ const BUDDY_VOICES = ['visit_a', 'win_a', 'lose_a', 'cuddle_a', 'laser_a', 'lase
 const RIDE_CAT_VOICES = [
   'ride_0_ask', 'ride_0_trans', 'ride_1_ask', 'ride_1_trans', 'ride_2_ask', 'ride_2_trans',
   'ride_3_ask', 'ride_3_trans', 'ride_4_ask', 'ride_4_trans', 'ride_5_ask', 'ride_5_trans',
-  'ride_6_ask', 'ride_6_trans', 'ride_7_ask', 'ride_7_trans',
+  'ride_6_ask', 'ride_6_trans', 'ride_7_ask', 'ride_7_trans', 'ride_8_ask', 'ride_8_trans',
+  'ride_9_ask', 'ride_9_trans', 'ride_10_ask', 'ride_10_trans', 'ride_11_ask', 'ride_11_trans',
+  'ride_12_ask', 'ride_12_trans', 'ride_13_ask', 'ride_13_trans',
 ];
 const RIDE_DRAGON_VOICES = [
   'ride_0_raw', 'ride_0_wtf', 'ride_1_raw', 'ride_1_wtf', 'ride_2_raw', 'ride_2_wtf',
   'ride_3_raw', 'ride_3_wtf', 'ride_4_raw', 'ride_4_wtf', 'ride_5_raw', 'ride_5_wtf',
-  'ride_6_raw', 'ride_6_wtf', 'ride_7_raw', 'ride_7_wtf',
+  'ride_6_raw', 'ride_6_wtf', 'ride_7_raw', 'ride_7_wtf', 'ride_8_raw', 'ride_8_wtf',
+  'ride_9_raw', 'ride_9_wtf', 'ride_10_raw', 'ride_10_wtf', 'ride_11_raw', 'ride_11_wtf',
+  'ride_12_raw', 'ride_12_wtf', 'ride_13_raw', 'ride_13_wtf',
 ];
 const FISH_VOICES = [...SKIT_VOICES, ...BUDDY_VOICES];
 const CAT_VOICES = [...SKIT_VOICES, 'shy_a', 'pout_a', 'dizzy_a', 'hide_a', ...BUDDY_VOICES, ...RIDE_CAT_VOICES];
