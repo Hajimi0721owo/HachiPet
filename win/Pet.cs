@@ -33,6 +33,7 @@ namespace HachiPet
         public bool toy { get; set; }
         public bool laser { get; set; }
         public bool ball { get; set; }
+        public bool rain { get; set; }
         public bool asleep { get; set; }
     }
 
@@ -648,6 +649,7 @@ namespace HachiPet
             var toy = Command("拿出逗猫棒", () => state.toy ? "PET.toy(false)" : "PET.toy(true)");
             var laser = Command("打开激光笔", () => state.laser ? "PET.laser(false)" : "PET.laser(true)");
             var ball = Command("丢出毛线球", () => state.ball ? "PET.ball(false)" : "PET.ball(true)");
+            var rain = Command("零食雨接接乐", () => state.rain ? "PET.rain(false)" : "PET.rain(true)");
             var toss = Command("抛一条小鱼干", () => "PET.toss()");
             var demo = Command("快进看她变长", () => "PET.demo()");
             var actions = ActionMenu();
@@ -685,6 +687,7 @@ namespace HachiPet
                 toy.Text = state.toy ? "收起" + toyLabel : "拿出" + toyLabel;
                 laser.Text = state.laser ? "收起激光笔" : "打开激光笔";
                 ball.Text = state.ball ? "收起毛线球" : "丢出毛线球";
+                rain.Text = state.rain ? "收起零食雨" : "零食雨接接乐";
                 toss.Text = tossLabel;
                 demo.Enabled = none.Enabled = little.Enabled = free.Enabled = state.@long ?? true;
                 foreach (ToolStripMenuItem action in actions.DropDownItems)

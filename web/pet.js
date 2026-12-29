@@ -2,6 +2,7 @@ import { GL } from './gl.js';
 import { Body } from './body.js';
 import { Brain, METER, GROWS, clock } from './brain.js';
 import { Toy, Snack, Laser, laserCanvas, chaseLaser, Ball, ballCanvas, chaseBall } from './toy.js';
+import { SnackRain, rainCanvas, chaseRain } from './rain.js';
 import { sound, createSpeakingBrain } from './sound.js';
 import { ui } from './ui.js';
 import { noodleMesh, sitRows, shadowRows, shadowCanvas, zCanvas, zRows } from './draw.js';
@@ -16,14 +17,15 @@ import { Buddy } from './buddy.js';
 const host = window.webkit?.messageHandlers?.pet ?? window.chrome?.webview;     // macOS / Windows 外壳，见 BRIDGE.md
 const post = m => host?.postMessage(m);
 if (!host) document.body.classList.add('preview');
-const canvas = document.getElementById('c'), gl = new GL(canvas), shadow = gl.texture(shadowCanvas()), zed = gl.texture(zCanvas()), foam = gl.texture(foamCanvas()), glyphs = gl.texture(fxCanvas()), laserTex = gl.texture(laserCanvas()), ballTex = gl.texture(ballCanvas());
+const canvas = document.getElementById('c'), gl = new GL(canvas), shadow = gl.texture(shadowCanvas()), zed = gl.texture(zCanvas()), foam = gl.texture(foamCanvas()), glyphs = gl.texture(fxCanvas()), laserTex = gl.texture(laserCanvas()), ballTex = gl.texture(ballCanvas()), rainTex = gl.texture(rainCanvas());
 
 const store = { raw: k => { try { return localStorage.getItem(k); } catch { return null; } }, get: k => +store.raw(k) || 0, set: (k, v) => { try { localStorage.setItem(k, typeof v === 'string' ? v : +v); } catch { } } };
 let cfg = await loadSkin(gl, store.raw('skin')).catch(() => loadSkin(gl, SKINS[0]));
-let size = store.get('size') || 1, best = store.get('best'), snackBest = store.get('snackBest'), bubbleBest = store.get('bubbleBest'), ballBest = store.get('ballBest'), sS, sN, body, toy, snack, W, H;
+let size = store.get('size') || 1, best = store.get('best'), snackBest = store.get('snackBest'), bubbleBest = store.get('bubbleBest'), ballBest = store.get('ballBest'), rainBest = store.get('rainBest'), sS, sN, body, toy, snack, W, H;
 let time = 0, happy = 0, blink = 3, tagT = 0, rec = 0, press = null, mouse = { x: -999, y: -999 }, see = false, touchT = 0, near = false;
 let grabSnack = false, snackHopT = 0, snackStreak = 0, snackEatAt = 0, snackEatPending = false;
-const laser = new Laser(), ball = new Ball(size); let laserSt = {}, ballSt = {}, grabBall = false;
+const laser = new Laser(), ball = new Ball(size), rain = new SnackRain(size); let laserSt = {}, ballSt = {}, rainSt = {}, rainMainTarget = null, grabBall = false;
+const rainStatEl = document.getElementById('rainStat'), rainAutoBtn = document.getElementById('rainAutoBtn'), rainPepperBtn = document.getElementById('rainPepperBtn'), rainCloseBtn = document.getElementById('rainCloseBtn'), rainPopsEl = document.getElementById('rainPops');
 let buddy = null, buddySwap = 0, grabBuddy = false, snackWinsMain = 0, snackWinsBuddy = 0;
 let bubbleActive = false, bubbleScore = 0, bubbleTagT = 0, bubbleCelebrated = false;
 const doll = new Doll(), fx = new Fx(); let hoverT = 0, loveT = 0, hops = 0;
@@ -47,11 +49,12 @@ function build() {
   toy = new Toy(cfg.toy, 118 * size / (cfg.toy.foot - cfg.toy.ring)); if (on) toy.show(mouse.x, mouse.y);
   snack = new Snack(cfg.toy, 118 * size / (cfg.toy.foot - cfg.toy.ring)); grabSnack = false; snackEatAt = 0; snackEatPending = false;
   ball.setSize(size); grabBall = false;
+  rain.setSize(size);
   if (buddy) { buddy.buildBody(size, W, H, body.F.x); grabBuddy = false; }
 }
 addEventListener('resize', build); build();
 const paw = () => (cfg.reach.pit - cfg.reach.top) * sN;
-const state = () => post({ type: 'state', muted: !sound.on, follow: brain.grow !== 'none', grow: brain.grow, toy: toy.on, laser: laser.on, ball: ball.on, asleep: brain.asleep, skin: cfg.skin, buddy: buddy?.cfg.skin || '', size, acts: acts(), long: !cfg.doll });       // long：这套皮肤会不会变长
+const state = () => post({ type: 'state', muted: !sound.on, follow: brain.grow !== 'none', grow: brain.grow, toy: toy.on, laser: laser.on, ball: ball.on, rain: rain.on, asleep: brain.asleep, skin: cfg.skin, buddy: buddy?.cfg.skin || '', size, acts: acts(), long: !cfg.doll });       // long：这套皮肤会不会变长
 
 // ---- 命中区：告诉外壳哪里能点，其余地方鼠标直接穿过去 ----
 const headBox = () => { const hw = cfg.noodle.headW * sN, h = body.dim.head, up = body.grow?.track.hanging(body.grow.L); return [body.H.x - hw / 2, up ? body.H.y - h * .2 : body.H.y - h, hw, h * 1.2]; };
@@ -72,6 +75,7 @@ function rects() {
   if (buddy) out.push(...buddy.rects());
   if (snack?.on) out.push(snack.hitBox());
   if (ball.on) out.push(ball.hitBox());
+  if (rain.on) out.push(rain.skyRect(W, H));
   return out;
 }
 const inside = (x, y, r) => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3];
@@ -80,7 +84,7 @@ const hit = (x, y) => rects().some(r => inside(x, y, r));
 let last = '', lastWant = null;
 function report() {
   const r = rects().map(a => a.map(v => Math.round(v / 2) * 2)), k = JSON.stringify(r); if (k !== last) { last = k; post({ type: 'hit', rects: r }); }
-  const w = toy.on || laser.on || grabSnack || grabBall ? 16 : fx.soapy || buddy?.fx.soapy ? 33 : body.mode === 'grow' ? 100 : 0; if (w !== lastWant) { lastWant = w; post({ type: 'want', pointer: w > 0, every: w }); }
+  const w = toy.on || laser.on || rain.on || grabSnack || grabBall ? 16 : fx.soapy || buddy?.fx.soapy ? 33 : body.mode === 'grow' ? 100 : 0; if (w !== lastWant) { lastWant = w; post({ type: 'want', pointer: w > 0, every: w }); }
   // 干活时光标碰到长身子：变透明，不挡你看东西
   let s = false; if (body.grow && !press && !hit(mouse.x, mouse.y)) { const T = body.grow.track, R = body.dim.half + 26; for (let l = 0; l < body.grow.L && !s; l += 30) { const p = T.at(l, body.grow.t); s = Math.hypot(p[0] - mouse.x, p[1] - mouse.y) < R; } }
   if (s !== see) { see = s; document.body.classList.toggle('see', s); }
@@ -89,6 +93,18 @@ function report() {
 // ---- 鼠标 ----
 addEventListener('mousedown', e => {
   if (e.button) return;
+  if (e.target?.closest?.('#rainHud')) return;
+  if (rain.on && rain.inSky(e.clientX, e.clientY, W, H)) {
+    sound.init(); touchT = 14;
+    rain.movePointer(e.clientX, e.clientY, .016, W, H);
+    const it = rain.drop(e.clientX, e.clientY + 14 * size, { W });
+    if (it) {
+      sound.blip(it.kind === 'gold' ? 760 : 520, it.kind === 'gold' ? 1120 : 380, .065, .08);
+      fx.pow(it.x, it.y, it.kind === 'gold' ? 6 : 4, it.kind === 'gold' ? 'star' : 'spark', 75);
+    }
+    rain.holding = true; rain.holdT = .28;
+    wake(); return;
+  }
   if (snack?.hit(e.clientX, e.clientY)) {
     sound.init(); touchT = 12; grabSnack = true;
     snack.startAim(e.clientX, e.clientY);
@@ -119,6 +135,11 @@ addEventListener('mousemove', e => {
   if (grabSnack) { snack.moveAim(mouse.x, mouse.y, W, body.floor); wake(); return; }
   if (grabBall) { ball.drag(mouse.x, mouse.y, performance.now(), W, body.floor); wake(); return; }
   if (laser.on) { laser.move(mouse.x, mouse.y); wake(); }
+  if (rain.on) {
+    rain.movePointer(mouse.x, mouse.y, .016, W, H);
+    document.body.classList.toggle('rain-sky', rain.inSky(mouse.x, mouse.y, W, H) && !e.target?.closest?.('#rainHud'));
+    wake();
+  }
   if (grabBuddy && buddy) { buddy.onMove(mouse.x, mouse.y, e.timeStamp / 1000); wake(); return; }
   const on = hit(mouse.x, mouse.y); document.body.classList.toggle('hover', on); if (on) hoverT = 1.5; if (toy.on || laser.on || fx.soapy || buddy?.fx.soapy) wake();
   if (cfg.doll && hitMain(mouse.x, mouse.y) && !press && body.mode === 'sit' && !skit && !brain.asleep && !toy.on && doll.rub(mouse.x, e.timeStamp / 1000)) { fx.hearts(4); body.poke(); sound.say('shy_a', { gap: 4, force: true }); wake(); }      // 摸头
@@ -137,6 +158,7 @@ function poked(slept) {
   return false;
 }
 const up = e => {
+  if (rain.holding) rain.holding = false;
   if (grabSnack) {
     grabSnack = false;
     document.body.classList.remove('grabbing');
@@ -179,6 +201,12 @@ addEventListener('mouseup', up);
 addEventListener('blur', e => { sound.cancelInteraction(); up(e); });
 addEventListener('contextmenu', e => {
   e.preventDefault();
+  if (rain.on && !e.target?.closest?.('#rainHud') && rain.inSky(e.clientX, e.clientY, W, H)) {
+    sound.init(); touchT = 14;
+    const it = rain.drop(e.clientX, e.clientY + 14 * size, { kind: 'pepper', W });
+    if (it) { sound.blip(420, 260, .08, .09, 'sawtooth'); fx.pow(it.x, it.y, 4, 'bang', 65); }
+    wake(); return;
+  }
   if (snack?.on && (grabSnack || snack.hit(e.clientX, e.clientY))) {
     grabSnack = false; snack.clear(); document.body.classList.remove('grabbing'); ui.hush(); wake(); return;
   }
@@ -188,6 +216,7 @@ addEventListener('contextmenu', e => {
   if (hit(e.clientX, e.clientY)) { state(); post({ type: 'menu' }); }
 });
 addEventListener('keydown', e => {
+  if (e.key === 'Escape' && rain.on) { setRain(false); return; }
   if (e.key === 'Escape' && laser.on) { setLaser(false); return; }
   if (e.key === 'Escape' && ball.on) { setBall(false); return; }
   if (e.key === 'Escape' && snack?.on) { grabSnack = false; snack.clear(); document.body.classList.remove('grabbing'); ui.hush(); wake(); }
@@ -199,7 +228,7 @@ const acts = () => [...(cfg.doll ? [] : Object.keys(LONG_ACTS)), ...Object.keys(
 function endSkit() { if (!skit) return; if (skit.close) { skit.close(); fx.clear(); } else for (const n in skit.tex) gl.g.deleteTexture(skit.tex[n]); skit = null; brain.busy = false; }
 // 演一个：to 只对滚圈圈、弹簧步有用；full 只对跳舞有用（跳完整一段）。图用到了才加载，演完就丢，平时不占内存
 async function act(name, to, full, fromSnack = false) {
-  if (body.mode !== 'sit' || press || body.pull || !body.planted || skit || soon || loading || toy.on || laser.on || ball.on || (!fromSnack && snack.on) || !acts().includes(name)) return false;
+  if (body.mode !== 'sit' || press || body.pull || !body.planted || skit || soon || loading || toy.on || laser.on || ball.on || rain.on || (!fromSnack && snack.on) || !acts().includes(name)) return false;
   brain.wake(); lastAct = name; body.halt();
   if (LONG_ACTS[name]) {                                                        // 贴着屏幕边就先往里蹦一下，翻过去时脚才不会甩出屏幕
     const right = to === undefined ? body.F.x < W / 2 : to > body.F.x, gap = right ? body.F.x : W - body.F.x, need = LONG_ACTS[name].room * body.dim.nat;
@@ -224,7 +253,7 @@ const SCALE = [523, 587, 659, 784, 880, 1046, 1175, 1319, 1568, 1760];
 function tossSnack() {
   sound.init(); endSkit();
   if (soon) { soon = null; brain.busy = false; }
-  if (toy.on || laser.on || ball.on) { toy.on = false; laser.off(); ball.off(); grabBall = false; state(); }
+  if (toy.on || laser.on || ball.on || rain.on) { toy.on = false; laser.off(); ball.off(); grabBall = false; if (rain.on) closeRainSilent(); state(); }
   if (body.act) body.sitDown();
   brain.wake(); brain.rest = 0; brain.hug = 0;
   const side = body.F.x > W / 2 ? -1 : 1;
@@ -339,7 +368,7 @@ function setLaser(v) {
   if (v) {
     sound.init(); endSkit();
     if (soon) { soon = null; brain.busy = false; }
-    toy.on = false; ball.off(); grabBall = false; snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false;
+    toy.on = false; ball.off(); grabBall = false; snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false; if (rain.on) closeRainSilent();
     if (body.act) body.sitDown();
     brain.wake(); brain.rest = 0; brain.hug = 0; brain.home = false;
     laserSt = {};
@@ -367,7 +396,7 @@ function setBall(v) {
   if (v) {
     sound.init(); endSkit();
     if (soon) { soon = null; brain.busy = false; }
-    toy.on = false; laser.off(); snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false;
+    toy.on = false; laser.off(); snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false; if (rain.on) closeRainSilent();
     if (body.act) body.sitDown();
     brain.wake(); brain.rest = 0; brain.hug = 0; brain.home = false;
     ballSt = {}; grabBall = false;
@@ -409,17 +438,149 @@ function handleBallKick(res, kicker) {
   }
 }
 
+function updateRainHud() {
+  if (!rain.on || !rainStatEl) return;
+  const bestShow = Math.max(rainBest, rain.score);
+  if (buddy) {
+    const mName = cfg.meta?.name || cfg.skin;
+    rainStatEl.innerHTML = `☁️ 零食雨 · ${mName} <b>${rain.mainScore}</b> : <b>${rain.buddyScore}</b> ${buddy.name} · 连击 <b>x${rain.streak}</b>`;
+  } else {
+    rainStatEl.innerHTML = `☁️ 零食雨 · 得分 <b>${rain.score}</b> · 连击 <b>x${rain.streak}</b>${bestShow ? ` · 最高 ${bestShow}` : ''}`;
+  }
+  if (rainAutoBtn) {
+    rainAutoBtn.textContent = rain.autoRain ? '自动雨: 开' : '自动雨: 关';
+    rainAutoBtn.classList.toggle('active', rain.autoRain);
+  }
+}
+function spawnRainPop(x, y, text, cls = '') {
+  if (!rainPopsEl) return;
+  const el = document.createElement('div');
+  el.className = `rpop${cls ? ' ' + cls : ''}`;
+  el.textContent = text;
+  el.style.left = `${Math.round(x)}px`;
+  el.style.top = `${Math.round(y)}px`;
+  rainPopsEl.appendChild(el);
+  setTimeout(() => el.remove(), 860);
+}
+function closeRainSilent() {
+  rain.stop(); rainSt = {}; rainMainTarget = null;
+  document.body.classList.remove('rain', 'rain-sky');
+  if (rainPopsEl) rainPopsEl.replaceChildren();
+}
+function setRain(v) {
+  if (v) {
+    sound.init(); endSkit();
+    if (soon) { soon = null; brain.busy = false; }
+    toy.on = false; laser.off(); ball.off(); grabBall = false; snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false;
+    if (body.act) body.sitDown();
+    brain.wake(); brain.rest = 0; brain.hug = 0; brain.home = false;
+    rainSt = {}; rainMainTarget = null;
+    rain.start(W, mouse.x, mouse.y);
+    document.body.classList.add('rain');
+    updateRainHud();
+    touchT = 14; happy = 1.2;
+    sound.blip(587, 880, .09, .11, 'triangle');
+    // 立刻从宠物上方先落下一颗开场欢迎零食，画面马上动起来！
+    const x0 = Math.min(W - 90, Math.max(90, body.F.x + (Math.random() - .5) * 140));
+    rain.drop(x0, 74, { kind: 'snack', vx: 0, W });
+    ui.bubble('零食雨接接乐！☁️', buddy ? '上方左键投食，两只会抢着接 · 右键投辣椒 · Esc 收起' : '在上方左键点投或按住连发 · 右键投辣椒 · Esc 收起', 3.6);
+    state(); wake();
+  } else {
+    if (!rain.on) return;
+    const totalScore = rain.score, totalCaught = rain.caught;
+    const mScore = rain.mainScore, bScore = rain.buddyScore;
+    closeRainSilent();
+    if (totalCaught > 0) {
+      const isNew = totalScore > rainBest;
+      if (isNew) { rainBest = totalScore; store.set('rainBest', rainBest); }
+      if (isNew || totalScore >= 100) fx.confetti(body.F.x, headTop(), 24);
+      const sub = buddy
+        ? `${cfg.meta?.name || cfg.skin} ${mScore} 分 vs ${buddy.name} ${bScore} 分`
+        : `共接住 ${totalCaught} 个 · 最高纪录 ${rainBest} 分`;
+      ui.bubble(isNew ? `零食雨新纪录 ${totalScore} 分！✨` : `零食雨战绩 ${totalScore} 分！`, sub, 3.2);
+    }
+    state(); wake();
+  }
+}
+function handleRainCatch(res, catcher) {
+  const isBuddy = !!catcher;
+  const b = isBuddy ? catcher.body : body;
+  const f = isBuddy ? catcher.fx : fx;
+  const d = isBuddy ? catcher.doll : doll;
+  const c = isBuddy ? catcher.cfg : cfg;
+  const topY = isBuddy ? catcher.headTop() : headTop();
+  if (res.kind === 'pepper') {
+    sound.blip(460, 170, .18, .15, 'sawtooth');
+    spawnRainPop(res.x, res.y - 22, res.pts < 0 ? `🌶️ ${res.pts} 好辣！` : '🌶️ 好辣！', 'pepper');
+    if (b.planted) { b.F.vy = -340; b.F.y -= 1; }
+    b.poke(); f.mark('angry', 48, 12, 1.5, 18); f.pow(res.x, res.y, 7, 'bang', 120);
+    if (c.doll) d.feel('startle', 1.6);
+    if (isBuddy) {
+      catcher.happy = 0;
+      ui.bubble2('好辣！！🌶️', '怎么偷偷混了红辣椒呀！', 2.4);
+      catcher.say('pout_a', { fallback: 'poke_a', gap: 3, force: true });
+    } else {
+      happy = 0;
+      ui.bubble('好辣！！🌶️', '怎么偷偷混了红辣椒呀！', 2.4);
+      if (c.meta?.voice !== false) sound.sayFrom(c.meta?.voiceDir, c.meta?.voiceExtra, 'pout_a', { fallback: 'poke_a', gap: 3, force: true });
+    }
+    updateRainHud();
+    return;
+  }
+  const pitch = SCALE[(res.streak - 1) % SCALE.length];
+  if (res.kind === 'gold') {
+    sound.blip(pitch, pitch * 1.5, .1, .14, 'triangle');
+    f.confetti(res.x, res.y - 16, 18); f.pow(res.x, res.y, 10, 'star', 165);
+    spawnRainPop(res.x, res.y - 24, `+${res.pts} ✨`, 'gold');
+  } else {
+    sound.blip(pitch * .85, pitch * 1.25, .08, .11, 'triangle');
+    f.pow(res.x, res.y, 7, 'spark', 120);
+    spawnRainPop(res.x, res.y - 20, `+${res.pts}`, '');
+  }
+  if (isBuddy) { catcher.happy = Math.max(catcher.happy, 1.5); catcher.touchT = 14; }
+  else { happy = Math.max(happy, 1.5); touchT = 14; }
+  if (res.score > rainBest) { rainBest = res.score; store.set('rainBest', rainBest); }
+  updateRainHud();
+
+  // 连击每满 5 次撒彩纸 + 语音欢呼
+  if (res.streak > 0 && res.streak % 5 === 0) {
+    f.confetti(b.F.x, topY, 24);
+    const [wBig, wSmall] = voiceLine(c.meta, 'win_a');
+    if (isBuddy) {
+      ui.bubble2(`${wBig} x${res.streak}！`, wSmall, 2.5);
+      catcher.say('win_a', { fallback: ['eat_a', 'hug_a'], gap: 5 });
+    } else {
+      ui.bubble(`${wBig} x${res.streak}！`, wSmall, 2.5);
+      if (c.meta?.voice !== false) sound.sayFrom(c.meta?.voiceDir, c.meta?.voiceExtra, 'win_a', { fallback: ['eat_a', 'hug_a'], gap: 5 });
+    }
+  }
+}
+rainAutoBtn?.addEventListener('click', e => {
+  e.stopPropagation(); sound.init();
+  const on = rain.toggleAuto();
+  sound.blip(on ? 520 : 420, on ? 780 : 300, .07, .09);
+  updateRainHud(); wake();
+});
+rainPepperBtn?.addEventListener('click', e => {
+  e.stopPropagation(); sound.init();
+  const tx = Math.min(W - 90, Math.max(90, body.F.x + (Math.random() - .5) * 90));
+  const it = rain.drop(tx, 74, { kind: 'pepper', vx: 0, W });
+  if (it) { sound.blip(420, 260, .08, .09, 'sawtooth'); fx.pow(it.x, it.y, 4, 'bang', 65); }
+  wake();
+});
+rainCloseBtn?.addEventListener('click', e => { e.stopPropagation(); setRain(false); });
+
 // ---- 一帧 ----
 const ratio = () => body.size / body.dim.nat;
 function sim(dt) {
-  const playing = laser.on || ball.on || snack.on || snackEatPending || !!skit?.fromSnack;
+  const playing = laser.on || ball.on || rain.on || snack.on || snackEatPending || !!skit?.fromSnack;
   brain.step(dt, body, toy, paw(), playing); if (brain.cheer) { happy = brain.cheer; brain.cheer = 0; if (cfg.doll) { doll.cheer = 2.3; fx.confetti(body.F.x, headTop()); } }
   const speakSkit = name => {
     if (touchT <= 0) return;
     if (name === 'eat_a' && buddy && cfg.meta?.voice !== false) sound.sayFrom(cfg.meta?.voiceDir, cfg.meta?.voiceExtra, name, { gap: 2, queue: true });
     else sound.say(name, { gap: 2, force: true });
   };
-  if (skit && (body.mode !== 'sit' || body.pull?.slip || toy.on || laser.on || ball.on || (brain.secs !== null && !skit.fromSnack) || skit.step(dt, body, ui, cue, cfg.meta?.self || '本喵', speakSkit))) endSkit();       // 被拎起来、被推着走、来活了：不演了
+  if (skit && (body.mode !== 'sit' || body.pull?.slip || toy.on || laser.on || ball.on || rain.on || (brain.secs !== null && !skit.fromSnack) || skit.step(dt, body, ui, cue, cfg.meta?.self || '本喵', speakSkit))) endSkit();       // 被拎起来、被推着走、来活了：不演了
   if (soon && (body.mode !== 'sit' || press || body.planted)) { if (!press && body.play(soon.name, soon.to)) brain.home = true; soon = null; brain.busy = false; }
   if (brain.wants) { const n = pick(brain.wants); brain.wants = null; if (n && !playing) act(n); }
   if (toy.on) { toy.step(dt, mouse.x, mouse.y); if (toy.still > 180) window.PET.toy(false); }     // 拿出来忘了收：三分钟没动就自己收起，免得一直满帧跑
@@ -454,6 +615,30 @@ function sim(dt) {
       });
     }
   }
+  if (rain.on) {
+    for (const ev of rain.step(dt, W, H, body.floor)) {
+      if (ev.type === 'spark') fx.add('spark', ev.item.x, ev.item.y, { vx: (Math.random() - .5) * 35, vy: -22, r: 5.5, life: .36 });
+      else if (ev.type === 'pepper_land') fx.dust(ev.item.x, body.floor, 4);
+      else if (ev.type === 'miss') {
+        fx.dust(ev.item.x, body.floor, 5);
+        sound.blip(270, 175, .09, .08);
+        updateRainHud();
+        if (ev.hadStreak >= 3) ui.bubble('哎呀漏掉了！', `刚才差一点就 ${ev.hadStreak + 1} 连击了`, 2.0);
+      } else if (ev.type === 'drop' && rain.holding) {
+        sound.blip(ev.item.kind === 'gold' ? 760 : 520, ev.item.kind === 'gold' ? 1120 : 380, .055, .065);
+      }
+    }
+    if (rain.still > 180) setRain(false);
+    else if (!press && !skit && !soon) {
+      happy = Math.max(happy, .25);
+      rainMainTarget = chaseRain(dt, body, fx, size, rain, rainSt, {
+        who: 'main', W, speed: 1,
+        onCatch: res => handleRainCatch(res, null),
+        onSkid: () => sound.blip(700, 380, .06, .06, 'triangle'),
+        onDodge: () => sound.blip(600, 820, .06, .07),
+      });
+    } else rainMainTarget = null;
+  } else rainMainTarget = null;
   stepSnack(dt);
   const n = Math.max(1, Math.round(dt * 240));
   for (let i = 0; i < n; i++) { body.step(dt / n); buddy?.stepBody(dt / n); }
@@ -461,17 +646,18 @@ function sim(dt) {
   if (buddy) {
     const mainBusy = !!press || !!skit || !!soon || brain.asleep || brain.secs !== null || brain.busy || brain.mood === 'work';
     buddy.sim(dt, {
-      toy, laser, ball, snack, mainBody: body, mainCfg: cfg, mainBusy,
+      toy, laser, ball, snack, rain, rainMainTarget, mainBody: body, mainCfg: cfg, mainBusy,
       onCuddle([big, small]) {
         happy = Math.max(happy, 2.4); body.poke(); fx.hearts(3);
         if (!ui.busy) ui.bubble(big, small, 3.2);
         if (cfg.meta?.voice !== false) sound.sayFrom(cfg.meta?.voiceDir, cfg.meta?.voiceExtra, 'cuddle_a', { fallback: 'hug_a', gap: 4, force: true });
       },
       onBallKick: (res, b) => handleBallKick(res, b),
+      onRainCatch: (res, b) => handleRainCatch(res, b),
     });
   }
   if (cfg.doll) feelings(dt); else if (fx.on) fx.step(dt, body.mode === 'sit' ? body.F.x : body.H.x, headTop());
-  hoverT -= dt; if (body.sliding) happy = Math.max(happy, .25); touchT = press || toy.on || laser.on || ball.on || grabSnack || grabBall || snack.on || brain.demoT >= 0 ? Math.max(touchT, 4) : touchT - dt; happy -= dt; blink -= dt; tagT -= dt; rec -= dt;
+  hoverT -= dt; if (body.sliding) happy = Math.max(happy, .25); touchT = press || toy.on || laser.on || ball.on || rain.on || grabSnack || grabBall || snack.on || brain.demoT >= 0 ? Math.max(touchT, 4) : touchT - dt; happy -= dt; blink -= dt; tagT -= dt; rec -= dt;
   if (blink < -.17) blink = 2.4 + Math.random() * 3.6;
   const loud = touchT > 0;                                                      // 你在逗她才有音效；她自己起身、坐下、溜达都不出声
   for (const e of body.events.splice(0)) {
@@ -517,6 +703,7 @@ function draw() {
   const l = look(), c = cfg.poses?.[l] ?? (skit?.on ? skit.cfg : l === 'sit_sleep' ? cfg.sleep : cfg.sit), dolls = toy.on && brain.hug <= 0 ? [toy.rows()] : [];
   const snacks = snack.on ? [snack.rows()] : [], snackSh = snack.on ? [snack.shadowRows(body.floor)] : [];
   const balls = ball.on ? [ball.rows()] : [], ballSh = ball.on ? [ball.shadowRows(body.floor)] : [];
+  const rd = rain.on ? rain.drawData(cfg.toy, 118 * size / (cfg.toy.foot - cfg.toy.ring), W, H, body.floor, rain.inSky(mouse.x, mouse.y, W, H) || rain.holding) : null;
   const aim = snack.aiming ? snack.previewDots(W, body.floor) : { dots: [], tip: null };
   const las = laser.on ? laser.rows(size) : [];
   const sit = body.mode === 'sit', wide = sit ? c.bodyW * sS * 1.05 : body.act ? body.act.wide : cfg.noodle.bodyW * sN * 2;
@@ -525,16 +712,17 @@ function draw() {
   const zs = l === 'sit_sleep' ? zRows(body.F.x + cfg.sit.bodyW * sS * .3, body.F.y - (cfg.sleep.foot - cfg.sleep.top) * sS + 2, time) : [];
   const fs = skit?.on ? skit.bubbles(body, c.bodyW * sS, (c.foot - c.top) * sS) : [], ps = fx.on ? fx.rows() : []; if (skit?.snot && skit.on && cfg.spots?.nose) ps.push(Fx.snot(...spot(l, cfg.spots.nose), skit.snot * size));
   const bd = buddy ? buddy.drawData() : null;
-  const mainTall = sit && !dolls.length && !snacks.length && !balls.length && !las.length ? Math.min(H, Math.ceil(cfg.sit.h * sS * (fx.lively || (cfg.doll && (skit || !body.planted)) ? 3.4 : skit ? 2.4 : cfg.doll ? 2 : 1.6))) : H;
+  const mainTall = sit && !dolls.length && !snacks.length && !balls.length && !las.length && !rain.on ? Math.min(H, Math.ceil(cfg.sit.h * sS * (fx.lively || (cfg.doll && (skit || !body.planted)) ? 3.4 : skit ? 2.4 : cfg.doll ? 2 : 1.6))) : H;
   const tall = bd ? Math.max(mainTall, bd.tallNeed) : mainTall;
-  const [x0, x1] = boxOf(sh, ...snackSh, ...ballSh, ...mesh, ...dolls, ...snacks, ...balls, ...aim.dots.map(d => d[0]), ...las.map(q => q[0]), ...zs.map(z => z[0]), ...fs.map(f => f[0]), ...ps.map(f => f[0]), ...(bd ? bd.boxes : []));   // 画布只盖住用得到的地方，省电
+  const [x0, x1] = boxOf(sh, ...snackSh, ...ballSh, ...(rd ? rd.shadows : []), ...mesh, ...dolls, ...snacks, ...balls, ...(rd ? rd.boxes : []), ...aim.dots.map(d => d[0]), ...las.map(q => q[0]), ...zs.map(z => z[0]), ...fs.map(f => f[0]), ...ps.map(f => f[0]), ...(bd ? bd.boxes : []));   // 画布只盖住用得到的地方，省电
   gl.begin(x0, H - tall, Math.max(64, x1 - x0), tall, devicePixelRatio || 1);
-  gl.mesh(shadow, sh); if (bd) gl.mesh(shadow, bd.sh); for (const s of snackSh) gl.mesh(shadow, s); for (const s of ballSh) gl.mesh(shadow, s);
+  gl.mesh(shadow, sh); if (bd) gl.mesh(shadow, bd.sh); for (const s of snackSh) gl.mesh(shadow, s); for (const s of ballSh) gl.mesh(shadow, s); if (rd) for (const s of rd.shadows) gl.mesh(shadow, s);
   const drawMain = () => { if (dance) for (const d of dance) gl.mesh(d[1], d[0], d[2]); else for (const m of mesh) gl.mesh((skit?.on ? skit.tex : cfg.tex)[l], m); };
   const drawBuddy = () => { if (!bd) return; if (bd.dance) for (const d of bd.dance) gl.mesh(d[1], d[0], d[2]); else for (const m of bd.mesh) gl.mesh(bd.tex, m); };
   if (grabBuddy) { drawMain(); drawBuddy(); } else { drawBuddy(); drawMain(); }
   for (const [q, a] of fs) gl.mesh(foam, q, a); if (bd) for (const [q, a] of bd.fs) gl.mesh(foam, q, a); for (const [q, a] of aim.dots) gl.mesh(foam, q, a);
   for (const d of dolls) gl.mesh(cfg.tex.toy_fish, d); for (const s of snacks) gl.mesh(cfg.tex.toy_fish, s); for (const b of balls) gl.mesh(ballTex, b);
+  if (rd) { for (const s of rd.snacks) gl.mesh(cfg.tex.toy_fish, s); for (const [q, a] of rd.atlas) gl.mesh(rainTex, q, a); }
   for (const [q, a] of ps) gl.mesh(glyphs, q, a); if (bd) for (const [q, a] of bd.ps) gl.mesh(glyphs, q, a);
   for (const [q, a] of zs) gl.mesh(zed, q, a); if (bd) for (const [q, a] of bd.zs) gl.mesh(zed, q, a);
   for (const [q, a] of las) gl.mesh(laserTex, q, a);
@@ -592,7 +780,7 @@ function frame(dt) { for (let left = dt; left > 1e-6; left -= .25) sim(Math.min(
 
 // 省电：画面动多快就画多快。坐着喘气、站着慢慢长一秒最多挪 3 个点，8 帧就看不出断，睡着 6 帧；被逗、在跳、在收回去时满帧
 let prev = performance.now(), raf = 0, timer = 0, manual = false;
-const calm = () => (body.mode === 'sit' && !body.pull && body.planted && !body.wobbly && Math.abs(body.qv) < .05 || body.grow && !body.grow.back && Math.abs(body.grow.v) < 16 && body.jelly < .3) && !toy.on && !laser.on && !ball.on && !snack.on && !snackEatPending && !bubbleActive && !skit && !fx.lively && happy <= 0 && brain.demoT < 0 && (!buddy || buddy.calm);
+const calm = () => (body.mode === 'sit' && !body.pull && body.planted && !body.wobbly && Math.abs(body.qv) < .05 || body.grow && !body.grow.back && Math.abs(body.grow.v) < 16 && body.jelly < .3) && !toy.on && !laser.on && !ball.on && !rain.on && !snack.on && !snackEatPending && !bubbleActive && !skit && !fx.lively && happy <= 0 && brain.demoT < 0 && (!buddy || buddy.calm);
 function tick(now) {
   raf = 0; if (manual || document.hidden) return;                                // 熄屏、锁屏、躲起来：一笔都不画
   frame(Math.min(2, Math.max(.001, (now - prev) / 1000))); prev = now;          // 系统有时把定时器压到一秒一两次：时间照真的走，拆成小步算，不然她的钟会越走越慢
@@ -621,6 +809,7 @@ async function skin(v) {
   applyPersona(c);
   store.set('skin', c.skin);
   build();
+  if (rain.on) updateRainHud();
   state();
   wake();
   dropSkin(gl, old);
@@ -632,6 +821,7 @@ async function setBuddy(v) {
     if (buddy) { buddy.destroy(); buddy = null; }
     snackWinsMain = snackWinsBuddy = 0;
     store.set('buddy', '');
+    if (rain.on) updateRainHud();
     state(); wake(); return;
   }
   if (!SKINS.includes(v)) return;
@@ -642,6 +832,7 @@ async function setBuddy(v) {
   snackWinsMain = snackWinsBuddy = 0;
   buddy = new Buddy(gl, c, size, W, H, body.F.x);
   store.set('buddy', c.skin);
+  if (rain.on) updateRainHud();
   state(); wake();
 }
 const savedBuddy = store.raw('buddy');
@@ -655,11 +846,12 @@ window.PET = {
     crewT = 0;
     wake();
   },
-  agents(l) { brain.agents(l, Date.now() / 1000); }, pointer(x, y) { mouse = { x, y }; if (grabSnack) snack.moveAim(x, y, W, body.floor); if (grabBall) ball.drag(x, y, performance.now(), W, body.floor); if (laser.on) laser.move(x, y); if (toy.on || laser.on || grabSnack || grabBall || fx.soapy || buddy?.fx.soapy || (body.grow && see)) wake(); },
+  agents(l) { brain.agents(l, Date.now() / 1000); }, pointer(x, y) { mouse = { x, y }; if (grabSnack) snack.moveAim(x, y, W, body.floor); if (grabBall) ball.drag(x, y, performance.now(), W, body.floor); if (laser.on) laser.move(x, y); if (rain.on) { rain.movePointer(x, y, .016, W, H); document.body.classList.toggle('rain-sky', rain.inSky(x, y, W, H)); } if (toy.on || laser.on || rain.on || grabSnack || grabBall || fx.soapy || buddy?.fx.soapy || (body.grow && see)) wake(); },
   setSize(v) { size = v; store.set('size', v); build(); state(); wake(); }, home() { if (body.mode === 'sit') { body.halt(); body.F.x = body.wall(W); body.F.y = H - 6; } buddy?.homeBeside(body.F.x); wake(); }, skin, buddy: setBuddy,
-  toy(v) { if (v) { sound.init(); laser.off(); ball.off(); grabBall = false; snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false; toy.show(mouse.x < 0 ? W / 2 : mouse.x, mouse.y < 0 ? H / 2 : mouse.y); brain.rest = 0; } else toy.on = false; state(); wake(); },
+  toy(v) { if (v) { sound.init(); laser.off(); ball.off(); grabBall = false; if (rain.on) closeRainSilent(); snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false; toy.show(mouse.x < 0 ? W / 2 : mouse.x, mouse.y < 0 ? H / 2 : mouse.y); brain.rest = 0; } else toy.on = false; state(); wake(); },
   laser: setLaser, get laserNow() { return laser; },
   ball: setBall, get ballNow() { return ball; },
+  rain: setRain, get rainNow() { return rain; },
   toss: tossSnack, get snackNow() { return snack; },
   mute(v) { sound.on = !v; store.set('muted', v); state(); }, 
   grow(v) { if (GROWS.includes(v)) { brain.grow = v; brain.fold = null; store.set('grow', v); state(); wake(); } }, follow(v) { this.grow(v ? 'little' : 'none'); },

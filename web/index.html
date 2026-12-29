@@ -3,7 +3,7 @@
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:transparent;user-select:none;-webkit-user-select:none;cursor:default}
 body.preview{background:linear-gradient(#dfeaff,#fdeff7)}
-body.hover{cursor:grab} body.grabbing{cursor:grabbing}
+body.hover{cursor:grab} body.grabbing{cursor:grabbing} body.rain-sky{cursor:pointer}
 canvas{position:absolute;left:0;top:0;transform-origin:0 0;transition:opacity .22s}
 .see canvas,.see #tag{opacity:.16!important}
 .pill{position:absolute;left:0;top:0;border-radius:18px;background:#fffaf6;border:2.5px solid #2b2350;color:#4b3a8c;
@@ -15,8 +15,33 @@ canvas{position:absolute;left:0;top:0;transform-origin:0 0;transition:opacity .2
 #say strong,#say2 strong{display:block;font-size:18px;color:#d6457f} #say:not(.on) i,#say2:not(.on) i{display:none}
 #say i,#say2 i{position:absolute;left:50%;bottom:-9px;width:13px;height:13px;margin-left:-8px;background:#fffaf6;border:solid #2b2350;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
 #say2{background:#f9f6ff} #say2 strong{color:#6f4ce6} #say2 i{background:#f9f6ff}
+#rainHud{position:fixed;left:50%;top:14px;transform:translateX(-50%);display:none;align-items:center;gap:10px;
+ padding:7px 14px;border-radius:999px;background:rgba(255,250,246,.94);border:2.5px solid #2b2350;color:#4b3a8c;
+ font:700 13px/1.2 "PingFang SC","Microsoft YaHei",sans-serif;box-shadow:0 6px 20px rgba(43,35,80,.16);z-index:20;pointer-events:auto}
+body.rain #rainHud{display:flex}
+#rainHud b{color:#d6457f;font-size:15px;font-variant-numeric:tabular-nums}
+#rainHud .rbtn{border:2px solid #2b2350;border-radius:999px;background:#f4efff;color:#4b3a8c;
+ padding:4px 10px;font:700 12px/1.2 "PingFang SC","Microsoft YaHei",sans-serif;cursor:pointer}
+#rainHud .rbtn:hover{background:#e7deff}
+#rainHud .rbtn.active{background:#7c6ff0;color:#fff}
+#rainHud .rbtn.pepper{background:#fff0f2;color:#d6335c}
+#rainHud .rbtn.close{background:#fff6f0;color:#7a4f3a}
+#rainPops{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:15}
+.rpop{position:absolute;left:0;top:0;font:900 18px/1 "PingFang SC","Microsoft YaHei",sans-serif;
+ color:#ff7b00;text-shadow:0 2px 0 #fff,0 -2px 0 #fff,2px 0 0 #fff,-2px 0 0 #fff,0 3px 8px rgba(43,35,80,.28);
+ animation:rpopUp .82s ease-out forwards;white-space:nowrap}
+.rpop.gold{color:#e69b00;font-size:22px}
+.rpop.pepper{color:#e11d48;font-size:19px}
+@keyframes rpopUp{0%{opacity:0;transform:translate(-50%,-10%) scale(.72)}18%{opacity:1;transform:translate(-50%,-48%) scale(1.14)}100%{opacity:0;transform:translate(-50%,-155%) scale(.96)}}
 </style>
 <canvas id="c"></canvas><div id="tag" class="pill"></div>
 <div id="say" class="pill"><strong></strong><span></span><i></i></div>
 <div id="say2" class="pill"><strong></strong><span></span><i></i></div>
+<div id="rainHud">
+  <span id="rainStat">☁️ 零食雨 · 在上方点按投食</span>
+  <button type="button" class="rbtn" id="rainAutoBtn">自动雨: 关</button>
+  <button type="button" class="rbtn pepper" id="rainPepperBtn">🌶️ 投辣椒</button>
+  <button type="button" class="rbtn close" id="rainCloseBtn">收起 ×</button>
+</div>
+<div id="rainPops"></div>
 <script type="module" src="pet.js"></script></html>
