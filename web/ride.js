@@ -3,6 +3,11 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export const isCatSkin = s => s === 'anime' || s === 'human' || s === 'tang';
 export const isDragonSkin = s => s === 'gpt' || s === 'gpt_doll' || s === 'gpt_human';
+export function ridePackKey(catSkin, dragonSkin) {
+  if (catSkin === 'anime' && dragonSkin === 'gpt') return 'anime_gpt';
+  if (catSkin === 'human' && dragonSkin === 'gpt_doll') return 'human_gpt_doll';
+  return null;
+}
 
 // 8 套「龙语 → 甜妹人话」四拍传话翻译小剧场（每拍 dur = 实测语音时长 + ~1.1s 自然停顿，与 M4A 逐字一致）
 export const RIDE_SCRIPTS = [
@@ -112,74 +117,99 @@ export class Ride {
     this.fromX = 0; this.fromY = 0;
     this.toX = 0; this.toY = 0;
     this.catX = 0; this.catY = 0; this.catVx = 0;
-    this.walkT = 1.4;
+    this.walkT = .55;
     this.walkDir = -1;
+    this.facing = -1;      // -1 朝左（原始贴图方向），+1 朝右（水平镜像）
+    this.strideT = 0;
+    this.moving = false;
+    this.trotTarget = null;
+    this.trotVx = 0;
     this.cruiseNextT = 50;
-    this.combo = null; // { cfg, tex: { ride_a, ride_b } }
-    this.comboLoading = false;
+    this.combos = {};      // { anime_gpt: { key, cfg, tex }, human_gpt_doll: { ... } }
+    this.comboLoading = {};
   }
 
   get on() { return this.phase !== 'off'; }
   get active() { return this.phase === 'skit' || this.phase === 'cruise'; }
+  get flip() { return this.facing > 0; }
   get currentBeat() {
     if (this.phase !== 'skit' || this.scriptIdx < 0 || this.beatIdx < 0) return null;
     return RIDE_SCRIPTS[this.scriptIdx]?.beats[this.beatIdx] ?? null;
   }
 
-  async ensureCombo(gl) {
-    if (this.combo || this.comboLoading) return this.combo;
-    this.comboLoading = true;
+  async ensureCombo(gl, catSkin, dragonSkin) {
+    const key = ridePackKey(catSkin, dragonSkin);
+    if (!key) return null;
+    if (this.combos[key] || this.comboLoading[key]) return this.combos[key] ?? null;
+    this.comboLoading[key] = true;
     try {
-      const cfg = await (await fetch('art/ride/art.json')).json();
-      const [a, b] = await Promise.all([loadImg('art/ride/ride_a.png'), loadImg('art/ride/ride_b.png')]);
-      this.combo = { cfg, tex: { ride_a: gl.texture(a), ride_b: gl.texture(b) } };
+      const base = `art/ride/${key}`;
+      const cfg = await (await fetch(`${base}/art.json`)).json();
+      const names = cfg.images || ['walk_a', 'walk_b', 'trans', 'wtf'];
+      const imgs = await Promise.all(names.map(n => loadImg(`${base}/${n}.png`)));
+      const tex = Object.fromEntries(names.map((n, i) => [n, gl.texture(imgs[i])]));
+      this.combos[key] = { key, cfg, tex };
     } catch {
       // 没有专属合体立绘时自动优雅回退到双层实时物理骑乘
-      this.combo = null;
+      this.combos[key] = null;
     } finally {
-      this.comboLoading = false;
+      this.comboLoading[key] = false;
     }
-    return this.combo;
+    return this.combos[key];
+  }
+
+  comboFor(catSkin, dragonSkin) {
+    if (!this.active) return null;
+    const key = ridePackKey(catSkin, dragonSkin);
+    return key ? (this.combos[key] ?? null) : null;
   }
 
   useCombo(catSkin, dragonSkin) {
-    return this.active && !!this.combo && catSkin === 'anime' && dragonSkin === 'gpt';
+    return !!this.comboFor(catSkin, dragonSkin);
   }
 
   comboPose() {
     const b = this.currentBeat;
-    if (b && (b.key.endsWith('_trans') || b.key.endsWith('_wtf'))) return 'ride_b';
-    return 'ride_a';
+    if (b?.key.endsWith('_wtf')) return 'wtf';
+    if (b?.key.endsWith('_trans')) return 'trans';
+    if (this.moving) return Math.floor(this.strideT) % 2 ? 'walk_b' : 'walk_a';
+    if (b?.key.endsWith('_raw')) return 'walk_b';
+    return 'walk_a';
   }
 
-  // 根据当前剧场节拍决定猫猫和龙娘的实时立绘表情（适用于全部 9 组猫×龙皮肤）
+  // 非专属合体皮肤组合的兜底表情（避免用站立踢球姿势踩在头顶）
   catLook(tex) {
     const b = this.currentBeat;
-    if (this.phase === 'mount' || this.phase === 'dismount') return tex.ball_a ? 'ball_a' : 'sit_happy';
+    if (this.phase === 'mount' || this.phase === 'dismount') return tex.sit_happy ? 'sit_happy' : 'sit';
     if (!b) return tex.sit_happy ? 'sit_happy' : 'sit';
-    if (b.key.endsWith('_ask')) return tex.laser_a ? 'laser_a' : 'sit_happy';
-    if (b.key.endsWith('_trans')) return tex.ball_b ? 'ball_b' : 'sit_happy';
-    if (b.key.endsWith('_wtf')) return tex.sit_happy ? 'sit_happy' : 'sit';
+    if (b.key.endsWith('_ask')) return tex.sit_happy ? 'sit_happy' : 'sit';
+    if (b.key.endsWith('_trans')) return tex.sit_hug ? 'sit_hug' : tex.sit_happy ? 'sit_happy' : 'sit';
+    if (b.key.endsWith('_wtf')) return tex.shy ? 'shy' : tex.sit_happy ? 'sit_happy' : 'sit';
     return 'sit';
   }
   dragonLook(tex) {
     const b = this.currentBeat;
     if (!b) return 'sit';
     if (b.key.endsWith('_raw')) return tex.work_a ? 'work_a' : 'sit';
-    if (b.key.endsWith('_wtf')) return tex.laser_b ? 'laser_b' : tex.startle ? 'startle' : tex.pout ? 'pout' : 'sit';
+    if (b.key.endsWith('_wtf')) return tex.startle ? 'startle' : tex.pout ? 'pout' : 'sit';
     if (b.key.endsWith('_trans')) return tex.pout ? 'pout' : 'sit';
     return 'sit';
   }
 
   seatPos(dragonBody, dragonHeadTop, size) {
-    return [dragonBody.F.x, dragonHeadTop + 18 * size * dragonBody.q];
+    return [dragonBody.F.x, dragonHeadTop + 26 * size * dragonBody.q];
   }
 
   start({ catIsMain, catBody, dragonBody, dragonHeadTop, size, W, skipJump = false }) {
     this.catIsMain = catIsMain;
     this.t = 0;
-    this.walkT = 1.6;
+    this.walkT = .55;
     this.walkDir = dragonBody.F.x > W * .5 ? -1 : 1;
+    this.facing = this.walkDir;
+    this.strideT = 0;
+    this.moving = false;
+    this.trotTarget = null;
+    this.trotVx = 0;
     this.cruiseNextT = 48 + Math.random() * 18;
     const [sx, sy] = this.seatPos(dragonBody, dragonHeadTop, size);
     if (skipJump) {
@@ -224,6 +254,7 @@ export class Ride {
   dismount(dragonBody, size, W) {
     if (!this.on || this.phase === 'dismount') return false;
     this.phase = 'dismount';
+    this.moving = false; this.trotTarget = null; this.trotVx = 0;
     this.arcT = 0; this.arcDur = .34;
     this.fromX = this.catX || dragonBody.F.x;
     this.fromY = this.catY || (dragonBody.floor - dragonBody.dim.sitH);
@@ -237,10 +268,13 @@ export class Ride {
     this.phase = 'off';
     this.beatIdx = -1;
     this.beatT = 0;
+    this.moving = false;
+    this.trotTarget = null;
+    this.trotVx = 0;
   }
 
   // 每帧步进：返回事件列表（'mounted' | 'beat' | 'dismounted'）
-  step(dt, { catBody, dragonBody, dragonHeadTop, size, W, dragonPressed }) {
+  step(dt, { catBody, dragonBody, dragonHeadTop, size, W, dragonPressed, useCombo = false }) {
     const events = [];
     if (!this.on) return events;
     this.t += dt;
@@ -278,14 +312,61 @@ export class Ride {
       return events;
     }
 
-    // 龙娘驮着猫猫在桌面轻松漫步巡游
-    if (!dragonPressed && dragonBody.mode === 'sit' && dragonBody.planted && !dragonBody.pull) {
+    // 龙娘四肢着地背着猫猫小跑漫步（念翻译/震惊吐槽拍时停下来演表情）
+    const curB = this.currentBeat;
+    const holdPose = !!curB && (curB.key.endsWith('_trans') || curB.key.endsWith('_wtf') || curB.key.endsWith('_raw'));
+    if (holdPose || dragonPressed || dragonBody.mode !== 'sit' || !dragonBody.planted || dragonBody.pull) {
+      this.moving = false;
+      this.trotTarget = null;
+      this.trotVx = 0;
+    } else if (useCombo) {
+      if (this.trotTarget === null) {
+        this.walkT -= dt;
+        if (this.walkT <= 0) {
+          const margin = 135 * size;
+          if (dragonBody.F.x < margin + 70) this.walkDir = 1;
+          else if (dragonBody.F.x > W - margin - 70) this.walkDir = -1;
+          else if (Math.random() < .32) this.walkDir = -this.walkDir;
+          const dist = (this.phase === 'skit' ? 115 + Math.random() * 75 : 175 + Math.random() * 145) * size;
+          let target = clamp(dragonBody.F.x + this.walkDir * dist, margin, W - margin);
+          if (Math.abs(target - dragonBody.F.x) < 40) {
+            this.walkDir = -this.walkDir;
+            target = clamp(dragonBody.F.x + this.walkDir * dist, margin, W - margin);
+          }
+          this.trotTarget = target;
+          this.facing = target < dragonBody.F.x ? -1 : 1;
+          this.moving = true;
+        }
+      } else {
+        const dx = this.trotTarget - dragonBody.F.x;
+        const speed = (this.phase === 'skit' ? 72 : 108) * size;
+        if (Math.abs(dx) <= speed * dt + 2) {
+          dragonBody.F.x = this.trotTarget;
+          this.trotTarget = null;
+          this.moving = false;
+          this.trotVx = 0;
+          this.walkT = this.phase === 'skit' ? 1.8 + Math.random() * 1.3 : 1.0 + Math.random() * 1.4;
+        } else {
+          const dir = Math.sign(dx);
+          this.facing = dir;
+          this.moving = true;
+          this.trotVx = dir * speed;
+          dragonBody.F.x += this.trotVx * dt;
+          dragonBody.F.y = dragonBody.floor;
+          dragonBody.F.vx = 0;
+          dragonBody.F.vy = 0;
+          this.strideT += dt * (this.phase === 'skit' ? 3.5 : 4.4);
+          dragonBody.q = 1 + Math.sin(this.strideT * Math.PI) * .026;
+        }
+      }
+    } else {
       this.walkT -= dt;
       if (this.walkT <= 0) {
         this.walkT = this.phase === 'skit' ? 2.4 + Math.random() * 1.4 : 1.7 + Math.random() * 1.6;
         if (dragonBody.F.x < 170) this.walkDir = 1;
         else if (dragonBody.F.x > W - 170) this.walkDir = -1;
         else if (Math.random() < .25) this.walkDir = -this.walkDir;
+        this.facing = this.walkDir;
         const stepDist = (72 + Math.random() * 68) * size;
         dragonBody.hopTo(clamp(dragonBody.F.x + this.walkDir * stepDist, 105, W - 105), 115);
       }

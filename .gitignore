@@ -410,8 +410,14 @@ review-*.txt
 !/web/art/fish/startle.png
 !/web/art/fish/stretch.png
 !/web/art/fish/toy_fish.png
-!/web/art/ride/ride_a.png
-!/web/art/ride/ride_b.png
+!/web/art/ride/anime_gpt/walk_a.png
+!/web/art/ride/anime_gpt/walk_b.png
+!/web/art/ride/anime_gpt/trans.png
+!/web/art/ride/anime_gpt/wtf.png
+!/web/art/ride/human_gpt_doll/walk_a.png
+!/web/art/ride/human_gpt_doll/walk_b.png
+!/web/art/ride/human_gpt_doll/trans.png
+!/web/art/ride/human_gpt_doll/wtf.png
 /web/art/**/*.bin
 !/web/art/tang/dance0.bin
 !/web/art/tang/dance1.bin

@@ -93,17 +93,21 @@ function ridePair(catIsMain = ride.catIsMain) {
         catBubble: (a, b, s) => ui.bubble2(a, b, s), dragonBubble: (a, b, s) => ui.bubble(a, b, s),
       };
 }
-function rideComboOn() {
-  if (!buddy || !ride.active) return false;
+function rideCombo() {
+  if (!buddy || !ride.active) return null;
   const p = ridePair();
-  return !!p && ride.useCombo(p.catCfg.skin, p.dragonCfg.skin);
+  return p ? ride.comboFor(p.catCfg.skin, p.dragonCfg.skin) : null;
+}
+function rideComboOn() {
+  return !!rideCombo();
 }
 function rideComboRect() {
-  const p = ridePair();
-  if (!p || !ride.combo) return null;
-  const pc = ride.combo.cfg.poses[ride.comboPose()];
+  const p = ridePair(), combo = rideCombo();
+  if (!p || !combo) return null;
+  const pc = combo.cfg.poses[ride.comboPose()];
   const h = (pc.foot - pc.top) * p.dragonS * p.dragonBody.q, w = pc.bodyW * p.dragonS;
-  return [p.dragonBody.F.x - w / 2, p.dragonBody.F.y - h, w, h];
+  const leftFrac = ride.flip ? .62 : .38;
+  return [p.dragonBody.F.x - w * leftFrac, p.dragonBody.F.y - h, w, h];
 }
 function stopRideImmediate() {
   if (!ride.on) return;
@@ -706,14 +710,20 @@ async function setRide(v, skipJump = false) {
   rideStarting = true;
   try {
     if (isCatSkin(cfg.skin)) {
-      if (!buddy || !isDragonSkin(buddy.cfg.skin)) await setBuddy('gpt', true);
+      if (!buddy || !isDragonSkin(buddy.cfg.skin)) await setBuddy(cfg.skin === 'human' ? 'gpt_doll' : 'gpt', true);
     } else if (isDragonSkin(cfg.skin)) {
-      if (!buddy || !isCatSkin(buddy.cfg.skin)) await setBuddy('anime', true);
+      if (!buddy || !isCatSkin(buddy.cfg.skin)) await setBuddy(cfg.skin === 'gpt' ? 'anime' : 'human', true);
     } else {
       const wantDragon = buddy && isDragonSkin(buddy.cfg.skin) ? buddy.cfg.skin : 'gpt';
-      await skin('anime');
+      const wantCat = wantDragon === 'gpt' ? 'anime' : 'human';
+      await skin(wantCat);
       if (!buddy || !isDragonSkin(buddy.cfg.skin)) await setBuddy(wantDragon, true);
     }
+    if (!buddy) return;
+    const catIsMain = isCatSkin(cfg.skin);
+    if (catIsMain ? !isDragonSkin(buddy.cfg.skin) : !(isDragonSkin(cfg.skin) && isCatSkin(buddy.cfg.skin))) return;
+    const pPre = ridePair(catIsMain);
+    await ride.ensureCombo(gl, pPre.catCfg.skin, pPre.dragonCfg.skin);
   } finally {
     rideStarting = false;
   }
@@ -724,7 +734,6 @@ async function setRide(v, skipJump = false) {
   if (buddy.body.mode !== 'sit') buddy.body.sitDown();
   body.halt(); buddy.body.halt(); buddy.endSkit();
   const p = ridePair(catIsMain);
-  ride.ensureCombo(gl).then(() => wake());
   ride.start({ catIsMain, catBody: p.catBody, dragonBody: p.dragonBody, dragonHeadTop: p.dragonHeadTop(), size, W, skipJump });
   touchT = 20; happy = 1.2;
   sound.hop();
@@ -837,7 +846,7 @@ function sim(dt) {
   }
   if (ride.on && buddy) {
     const p = ridePair();
-    const evs = ride.step(dt, { catBody: p.catBody, dragonBody: p.dragonBody, dragonHeadTop: p.dragonHeadTop(), size, W, dragonPressed: false });
+    const evs = ride.step(dt, { catBody: p.catBody, dragonBody: p.dragonBody, dragonHeadTop: p.dragonHeadTop(), size, W, dragonPressed: false, useCombo: rideComboOn() });
     for (const ev of evs) {
       if (ev.type === 'mounted') {
         sound.pop();
@@ -954,19 +963,23 @@ function look() {
 }
 const boxOf = (...m) => { let a = 1e9, b = -1e9; for (const g of m) for (const r of g) for (const p of [r[0], r[r.length - 1]]) { a = Math.min(a, p[0]); b = Math.max(b, p[0]); } return [Math.max(0, Math.floor(a / 64) * 64), Math.min(W, Math.ceil(b / 64) * 64)]; };
 function draw() {
-  const comboOn = rideComboOn();
-  if (comboOn) {
-    const p = ridePair(), pose = ride.comboPose(), pc = ride.combo.cfg.poses[pose], dBody = p.dragonBody, dS = p.dragonS;
+  const combo = rideCombo();
+  if (combo) {
+    const p = ridePair(), pose = ride.comboPose(), pc = combo.cfg.poses[pose], dBody = p.dragonBody, dS = p.dragonS;
     const b = ride.currentBeat;
-    const comboRock = b?.key.endsWith('_wtf') ? Math.sin(time * 24) * .055 : Math.sin(time * 4.2) * .032;
-    const seat = sitRows(dBody, pc, dS, time, comboRock);
-    const sh = shadowRows(dBody, pc.bodyW * dS * .92, 0);
+    const comboRock = b?.key.endsWith('_wtf')
+      ? Math.sin(time * 28) * .048
+      : ride.moving
+        ? ride.facing * .026 + Math.sin(ride.strideT * Math.PI) * .022
+        : Math.sin(time * 3.2) * .018;
+    const seat = sitRows(dBody, pc, dS, time, comboRock, ride.flip);
+    const sh = shadowRows(dBody, pc.bodyW * dS * .78, 0);
     const ps = fx.on ? fx.rows() : [], bps = buddy?.fx.on ? buddy.fx.rows() : [];
     const tall = Math.min(H, Math.ceil((pc.foot - pc.top) * dS * 1.9 + 160));
     const [x0, x1] = boxOf(sh, seat, ...ps.map(f => f[0]), ...bps.map(f => f[0]));
     gl.begin(x0, H - tall, Math.max(64, x1 - x0), tall, devicePixelRatio || 1);
     gl.mesh(shadow, sh);
-    gl.mesh(ride.combo.tex[pose], seat);
+    gl.mesh(combo.tex[pose], seat);
     for (const [q, a] of ps) gl.mesh(glyphs, q, a);
     for (const [q, a] of bps) gl.mesh(glyphs, q, a);
     return;
