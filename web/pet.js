@@ -24,6 +24,7 @@ let cfg = await loadSkin(gl, store.raw('skin')).catch(() => loadSkin(gl, SKINS[0
 let size = store.get('size') || 1, best = store.get('best'), snackBest = store.get('snackBest'), bubbleBest = store.get('bubbleBest'), ballBest = store.get('ballBest'), rainBest = store.get('rainBest'), sS, sN, body, toy, snack, W, H;
 let time = 0, happy = 0, blink = 3, tagT = 0, rec = 0, press = null, mouse = { x: -999, y: -999 }, see = false, touchT = 0, near = false;
 let grabSnack = false, snackHopT = 0, snackStreak = 0, snackEatAt = 0, snackEatPending = false;
+let spicyT = 0, spicyHopCd = 0, spicyFxCd = 0;
 const laser = new Laser(), ball = new Ball(size), rain = new SnackRain(size); let laserSt = {}, ballSt = {}, rainSt = {}, rainMainTarget = null, grabBall = false;
 const rainStatEl = document.getElementById('rainStat'), rainAutoBtn = document.getElementById('rainAutoBtn'), rainPepperBtn = document.getElementById('rainPepperBtn'), rainCloseBtn = document.getElementById('rainCloseBtn'), rainPopsEl = document.getElementById('rainPops');
 let buddy = null, buddySwap = 0, grabBuddy = false, snackWinsMain = 0, snackWinsBuddy = 0;
@@ -512,16 +513,16 @@ function handleRainCatch(res, catcher) {
   if (res.kind === 'pepper') {
     sound.blip(460, 170, .18, .15, 'sawtooth');
     spawnRainPop(res.x, res.y - 22, res.pts < 0 ? `🌶️ ${res.pts} 好辣！` : '🌶️ 好辣！', 'pepper');
-    if (b.planted) { b.F.vy = -340; b.F.y -= 1; }
-    b.poke(); f.mark('angry', 48, 12, 1.5, 18); f.pow(res.x, res.y, 7, 'bang', 120);
-    if (c.doll) d.feel('startle', 1.6);
+    if (b.planted) { b.F.vy = -380; b.F.y -= 1; }
+    b.poke(); f.mark('angry', 48, 12, 1.8, 18); f.spicyBurst(b.F.x, b.F.y - b.dim.sitH * .56, topY);
+    if (c.doll) d.feel('startle', 2.0);
     const [pBig, pSmall] = voiceLine(c.meta, 'pepper_a');
     if (isBuddy) {
-      catcher.happy = 0;
+      catcher.happy = 0; catcher.spicyT = 2.0; catcher.spicyHopCd = .42; catcher.spicyFxCd = .15;
       ui.bubble2(pBig, pSmall, 2.8);
       catcher.say('pepper_a', { fallback: ['pout_a', 'poke_a'], gap: 3, force: true });
     } else {
-      happy = 0;
+      happy = 0; spicyT = 2.0; spicyHopCd = .42; spicyFxCd = .15;
       ui.bubble(pBig, pSmall, 2.8);
       if (c.meta?.voice !== false) sound.sayFrom(c.meta?.voiceDir, c.meta?.voiceExtra, 'pepper_a', { fallback: ['pout_a', 'poke_a'], gap: 3, force: true });
     }
@@ -630,7 +631,7 @@ function sim(dt) {
       }
     }
     if (rain.still > 180) setRain(false);
-    else if (!press && !skit && !soon) {
+    else if (!press && !skit && !soon && spicyT <= .95) {
       happy = Math.max(happy, .25);
       rainMainTarget = chaseRain(dt, body, fx, size, rain, rainSt, {
         who: 'main', W, speed: 1,
@@ -640,6 +641,21 @@ function sim(dt) {
       });
     } else rainMainTarget = null;
   } else rainMainTarget = null;
+  if (spicyT > 0) {
+    spicyT = Math.max(0, spicyT - dt);
+    if (body.mode === 'sit' && !press && !body.pull) {
+      spicyHopCd -= dt; spicyFxCd -= dt;
+      if (spicyT > .3 && body.planted && spicyHopCd <= 0) {
+        body.F.vy = -(280 + Math.random() * 75); body.F.vx = (Math.random() - .5) * 140;
+        body.F.y -= 1; body.qv += 2.6; body.events.push('hop');
+        spicyHopCd = .38 + Math.random() * .08;
+      }
+      if (spicyT > .18 && spicyFxCd <= 0) {
+        fx.spicyBurst(body.F.x, body.F.y - body.dim.sitH * .56, headTop());
+        spicyFxCd = .16;
+      }
+    } else if (press) spicyT = 0;
+  }
   stepSnack(dt);
   const n = Math.max(1, Math.round(dt * 240));
   for (let i = 0; i < n; i++) { body.step(dt / n); buddy?.stepBody(dt / n); }
@@ -691,6 +707,10 @@ const beat = i => { const d = i % 2 ? 1 : -1, k = size; fx.add('note', body.F.x 
 const cue = (n, i) => { if (n === 'beat') beat(i); else if (cfg.doll || cfg.spots) CUES[n]?.(); };
 function look() {
   if (skit?.on) return skit.look;
+  if (spicyT > 0 && body.mode === 'sit') {
+    if (cfg.tex.spicy_a && cfg.tex.spicy_b) return Math.floor(time / .13) % 2 ? 'spicy_b' : 'spicy_a';
+    if (cfg.tex.startle) return 'startle';
+  }
   if (cfg.doll) return doll.look(body, brain, { happy, blink, time });
   if (body.mode === 'sit') return brain.hug > 0 ? 'sit_hug' : brain.asleep ? 'sit_sleep' : body.pull || happy > 0 ? 'sit_happy' : blink < 0 && cfg.tex.sit_blink ? 'sit_blink' : 'sit';     // 糖猫不眨眼：两条横线就是她的眼睛
   if (body.grow) return body.grow.back ? 'noodle_free' : body.grow.track.hanging(body.grow.L) ? 'hang' : brain.live === null && brain.demoT < 0 ? 'noodle_free' : 'noodle_work';                      // 没活干、偷偷长的时候不戴眼镜
@@ -708,7 +728,8 @@ function draw() {
   const aim = snack.aiming ? snack.previewDots(W, body.floor) : { dots: [], tip: null };
   const las = laser.on ? laser.rows(size) : [];
   const sit = body.mode === 'sit', wide = sit ? c.bodyW * sS * 1.05 : body.act ? body.act.wide : cfg.noodle.bodyW * sN * 2;
-  const seat = sit ? sitRows(body, skit?.layers ? cfg.sit : c, sS, time, cfg.doll ? doll.rock : 0) : null, dance = sit && skit?.on && skit.layers?.(body, sS, seat, cfg.tex.sit);
+  const rock = spicyT > 0 ? Math.sin(time * 52) * .095 : (cfg.doll ? doll.rock : 0);
+  const seat = sit ? sitRows(body, skit?.layers ? cfg.sit : c, sS, time, rock) : null, dance = sit && skit?.on && skit.layers?.(body, sS, seat, cfg.tex.sit);
   const mesh = dance ? dance.map(l => l[0]) : sit ? [seat] : cfg.doll ? [dollMesh(body, l === 'reach' ? cfg.reach : cfg.noodle, sN)] : noodleMesh(body, l === 'hang' ? cfg.hang : l === 'noodle_reach' ? cfg.reach : cfg.noodle, sN, cfg.fur), sh = shadowRows(body, wide, dance ? skit.lift(sS) : 0);
   const zs = l === 'sit_sleep' ? zRows(body.F.x + cfg.sit.bodyW * sS * .3, body.F.y - (cfg.sleep.foot - cfg.sleep.top) * sS + 2, time) : [];
   const fs = skit?.on ? skit.bubbles(body, c.bodyW * sS, (c.foot - c.top) * sS) : [], ps = fx.on ? fx.rows() : []; if (skit?.snot && skit.on && cfg.spots?.nose) ps.push(Fx.snot(...spot(l, cfg.spots.nose), skit.snot * size));
@@ -781,7 +802,7 @@ function frame(dt) { for (let left = dt; left > 1e-6; left -= .25) sim(Math.min(
 
 // 省电：画面动多快就画多快。坐着喘气、站着慢慢长一秒最多挪 3 个点，8 帧就看不出断，睡着 6 帧；被逗、在跳、在收回去时满帧
 let prev = performance.now(), raf = 0, timer = 0, manual = false;
-const calm = () => (body.mode === 'sit' && !body.pull && body.planted && !body.wobbly && Math.abs(body.qv) < .05 || body.grow && !body.grow.back && Math.abs(body.grow.v) < 16 && body.jelly < .3) && !toy.on && !laser.on && !ball.on && !rain.on && !snack.on && !snackEatPending && !bubbleActive && !skit && !fx.lively && happy <= 0 && brain.demoT < 0 && (!buddy || buddy.calm);
+const calm = () => (body.mode === 'sit' && !body.pull && body.planted && !body.wobbly && Math.abs(body.qv) < .05 || body.grow && !body.grow.back && Math.abs(body.grow.v) < 16 && body.jelly < .3) && !toy.on && !laser.on && !ball.on && !rain.on && spicyT <= 0 && !snack.on && !snackEatPending && !bubbleActive && !skit && !fx.lively && happy <= 0 && brain.demoT < 0 && (!buddy || buddy.calm);
 function tick(now) {
   raf = 0; if (manual || document.hidden) return;                                // 熄屏、锁屏、躲起来：一笔都不画
   frame(Math.min(2, Math.max(.001, (now - prev) / 1000))); prev = now;          // 系统有时把定时器压到一秒一两次：时间照真的走，拆成小步算，不然她的钟会越走越慢

@@ -235,6 +235,8 @@ review-*.txt
 !/web/art/gpt/sit_happy.png
 !/web/art/gpt/sit_hug.png
 !/web/art/gpt/sit_sleep.png
+!/web/art/gpt/spicy_a.png
+!/web/art/gpt/spicy_b.png
 !/web/art/gpt/toy_fish.png
 !/web/art/gpt_doll/bath_a.png
 !/web/art/gpt_doll/bath_b.png
@@ -329,6 +331,8 @@ review-*.txt
 !/web/art/fish/sit_happy.png
 !/web/art/fish/sit_hug.png
 !/web/art/fish/sit_sleep.png
+!/web/art/fish/spicy_a.png
+!/web/art/fish/spicy_b.png
 !/web/art/fish/spin_a.png
 !/web/art/fish/spin_b.png
 !/web/art/fish/spin_c.png
