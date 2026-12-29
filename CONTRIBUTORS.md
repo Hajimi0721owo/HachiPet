@@ -8,3 +8,4 @@
 - [@Jestions-dev](https://github.com/Jestions-dev) · 为 Linux 添加原生 GTK4 + WebKitGTK 6 外壳、Hooks 3 FIFO 传输和实机验证 · [PR #12](https://github.com/Hajimi0721owo/HachiPet/pull/12)
 - [@yangtaowasd](https://github.com/yangtaowasd) · 提供 Windows 和 Linux 多显示器跨屏拖动方案及相关测试 · [PR #14](https://github.com/Hajimi0721owo/HachiPet/pull/14)
 - [@1186117865zzj-byte](https://github.com/1186117865zzj-byte) · 分享 macOS 上 HachiRead 联动哈基麦的朗读气泡和点击打断方案 · [PR #16](https://github.com/Hajimi0721owo/HachiPet/pull/16)
+- [@wpr114514](https://github.com/wpr114514) · 贡献龙娘三形态（普通/人形/礼服）与大肥鱼皮肤立绘、三套 86 条语音包、双宠同屏、弹弓抛零食、激光笔、物理毛线球、零食雨接接乐及全皮肤专属互动双帧动画与 macOS 全屏显示支持 · [PR #6](https://github.com/Hajimi0721owo/HachiPet/pull/6)
