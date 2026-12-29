@@ -1,4 +1,4 @@
-// 「猫骑龙 · 传话翻译」双宠合体模式：猫猫骑在龙娘头上当翻译官，把 GPT-6.2 的冰冷官方腔翻译成甜妹人话
+// 「猫骑龙 · 传话翻译」双宠合体模式：猫猫骑在龙娘头上当翻译官，把龙娘的冰冷官方腔翻译成甜妹人话
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 export const isCatSkin = s => s === 'anime' || s === 'human' || s === 'tang';
@@ -10,7 +10,7 @@ export const RIDE_SCRIPTS = [
     id: 'slacker',
     beats: [
       { who: 'cat', key: 'ride_0_ask', big: '🐱 趴头上递话…', small: '龙龙龙龙！主人问今天能不能早点摸鱼下班呀喵？', dur: 5.5, fx: 'note' },
-      { who: 'dragon', key: 'ride_0_raw', big: '🐉 GPT-6.2 原话', small: '经当前工作流与合规性评估，不建议提前中止既定生产任务。', dur: 5.25, fx: 'dots' },
+      { who: 'dragon', key: 'ride_0_raw', big: '🐉 龙娘原话', small: '经当前工作流与合规性评估，不建议提前中止既定生产任务。', dur: 5.25, fx: 'dots' },
       { who: 'cat', key: 'ride_0_trans', big: '✨ 翻译完毕喵！', small: '龙龙说快去休息摸鱼吧，剩下的活交给我们俩就行啦！', dur: 7.3, fx: 'confetti' },
       { who: 'dragon', key: 'ride_0_wtf', big: '🐉 等等？！', small: '本龙刚刚明明不是这么说的吧？！', dur: 3.6, fx: 'ask' },
     ],
@@ -19,7 +19,7 @@ export const RIDE_SCRIPTS = [
     id: 'bug',
     beats: [
       { who: 'cat', key: 'ride_1_ask', big: '🐱 趴头上递话…', small: '龙龙！主人说这段代码又报错啦，快帮看看怎么回事喵！', dur: 5.45, fx: 'note' },
-      { who: 'dragon', key: 'ride_1_raw', big: '🐉 GPT-6.2 原话', small: '经静态依赖分析，异常源于状态耦合过高，建议全面重构架构。', dur: 6.4, fx: 'dots' },
+      { who: 'dragon', key: 'ride_1_raw', big: '🐉 龙娘原话', small: '经静态依赖分析，异常源于状态耦合过高，建议全面重构架构。', dur: 6.4, fx: 'dots' },
       { who: 'cat', key: 'ride_1_trans', big: '✨ 翻译完毕喵！', small: '龙龙说绝对不是主人的错，都是电脑抽风，重启一下就好啦！', dur: 8.0, fx: 'confetti' },
       { who: 'dragon', key: 'ride_1_wtf', big: '🐉 喂？！', small: '你这翻译和本龙的原话有一毛钱关系吗？！', dur: 4.2, fx: 'angry' },
     ],
@@ -28,7 +28,7 @@ export const RIDE_SCRIPTS = [
     id: 'praise',
     beats: [
       { who: 'cat', key: 'ride_2_ask', big: '🐱 趴头上递话…', small: '龙龙！主人今天辛苦了一整天，快好好夸夸主人呀喵！', dur: 5.45, fx: 'note' },
-      { who: 'dragon', key: 'ride_2_raw', big: '🐉 GPT-6.2 原话', small: '该用户在今日交互周期内的任务完成度符合预期，具备一定正向价值。', dur: 5.6, fx: 'dots' },
+      { who: 'dragon', key: 'ride_2_raw', big: '🐉 龙娘原话', small: '该用户在今日交互周期内的任务完成度符合预期，具备一定正向价值。', dur: 5.6, fx: 'dots' },
       { who: 'cat', key: 'ride_2_trans', big: '✨ 翻译完毕喵！', small: '龙龙说主人今天超级无敌厉害，是全宇宙最棒的天才喵！', dur: 7.55, fx: 'confetti' },
       { who: 'dragon', key: 'ride_2_wtf', big: '🐉 哼……', small: '虽然意思差不多，但也别擅自加这么多奇怪的词啊！', dur: 5.3, fx: 'ask' },
     ],
