@@ -50,8 +50,13 @@ function build() {
   brain.doll = !!cfg.doll; brain.mood = null; fx.clear(); fx.k = size;
   if (old && Math.abs(old.F.x - old.wall()) > 24) body.F.x = old.F.x; else if (old) { body.w = W; body.F.x = body.wall(old.F.x / old.w * W); } body.setWorld(W, H - 6);   // 换分辨率后，靠墙的还靠墙
   toy = new Toy(cfg.toy, 118 * size / (cfg.toy.foot - cfg.toy.ring)); if (on) toy.show(mouse.x, mouse.y);
+  const hadSnack = !!snack?.on;
   snack = new Snack(cfg.toy, 118 * size / (cfg.toy.foot - cfg.toy.ring)); grabSnack = false; snackEatAt = 0; snackEatPending = false;
-  ball.setSize(size); grabBall = false;
+  ball.setSize(size);
+  if (grabBall || ball.grabbed) { ball.grabbed = false; ball.samples = []; }
+  grabBall = false;
+  document.body.classList.remove('grabbing');
+  if (hadSnack) state();
   rain.setSize(size);
   if (buddy) { buddy.buildBody(size, W, H, body.F.x); grabBuddy = false; }
 }
