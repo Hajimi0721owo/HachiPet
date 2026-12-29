@@ -198,8 +198,8 @@ let skit = null, loading = false, lastAct = '', soon = null;
 const acts = () => [...(cfg.doll ? [] : Object.keys(LONG_ACTS)), ...Object.keys(cfg.skits ?? {})];      // 这套皮肤会哪些
 function endSkit() { if (!skit) return; if (skit.close) { skit.close(); fx.clear(); } else for (const n in skit.tex) gl.g.deleteTexture(skit.tex[n]); skit = null; brain.busy = false; }
 // 演一个：to 只对滚圈圈、弹簧步有用；full 只对跳舞有用（跳完整一段）。图用到了才加载，演完就丢，平时不占内存
-async function act(name, to, full) {
-  if (body.mode !== 'sit' || press || body.pull || !body.planted || skit || soon || loading || toy.on || laser.on || ball.on || !acts().includes(name)) return false;
+async function act(name, to, full, fromSnack = false) {
+  if (body.mode !== 'sit' || press || body.pull || !body.planted || skit || soon || loading || toy.on || laser.on || ball.on || (!fromSnack && snack.on) || !acts().includes(name)) return false;
   brain.wake(); lastAct = name; body.halt();
   if (LONG_ACTS[name]) {                                                        // 贴着屏幕边就先往里蹦一下，翻过去时脚才不会甩出屏幕
     const right = to === undefined ? body.F.x < W / 2 : to > body.F.x, gap = right ? body.F.x : W - body.F.x, need = LONG_ACTS[name].room * body.dim.nat;
@@ -214,7 +214,7 @@ async function act(name, to, full) {
   const pics = [...new Set(SKITS[name].keys.map(k => k[1]))];
   const tex = await loadPics(gl, now.skin, pics).catch(() => null); loading = false;
   if (!tex || now !== cfg || body.mode !== 'sit' || press) { if (tex) for (const n in tex) gl.g.deleteTexture(tex[n]); brain.busy = false; return false; }
-  skit = new Skit(name, cfg.skits[name]); skit.tex = tex; skit.need = skit.cfg.bodyW * sS / 2 + 10; brain.home = Math.abs(body.F.x - body.wall()) < 24;      // 本来在墙边的，演完回墙边；你放在中间的就留在中间
+  skit = new Skit(name, cfg.skits[name]); skit.tex = tex; skit.need = skit.cfg.bodyW * sS / 2 + 10; skit.fromSnack = fromSnack; brain.home = Math.abs(body.F.x - body.wall()) < 24;      // 本来在墙边的，演完回墙边；你放在中间的就留在中间
    wake(); return true;
 }
 function pick(kind) { const l = acts().filter(n => n !== lastAct && (kind === 'any' || !LONG_ACTS[n])); if (!l.length) lastAct = ''; return l[Math.random() * l.length | 0]; }      // 只会一个的（糖猫跳舞）：隔一次跳一次
@@ -239,7 +239,7 @@ function tossSnack() {
 function stepSnack(dt) {
   if (snackEatAt > 0) snackEatAt = Math.max(0, snackEatAt - dt);
   if (snackEatPending && snackEatAt <= 0 && !snack.on && body.mode === 'sit' && body.planted && !press && !skit && !toy.on) {
-    snackEatPending = false; touchT = 12; act('eat');
+    snackEatPending = false; touchT = 12; act('eat', undefined, false, true);
   }
   buddy?.stepEat(dt, snack);
   if (!snack.on) return;
@@ -412,15 +412,16 @@ function handleBallKick(res, kicker) {
 // ---- 一帧 ----
 const ratio = () => body.size / body.dim.nat;
 function sim(dt) {
-  brain.step(dt, body, toy, paw(), laser.on || ball.on); if (brain.cheer) { happy = brain.cheer; brain.cheer = 0; if (cfg.doll) { doll.cheer = 2.3; fx.confetti(body.F.x, headTop()); } }
+  const playing = laser.on || ball.on || snack.on || snackEatPending || !!skit?.fromSnack;
+  brain.step(dt, body, toy, paw(), playing); if (brain.cheer) { happy = brain.cheer; brain.cheer = 0; if (cfg.doll) { doll.cheer = 2.3; fx.confetti(body.F.x, headTop()); } }
   const speakSkit = name => {
     if (touchT <= 0) return;
     if (name === 'eat_a' && buddy && cfg.meta?.voice !== false) sound.sayFrom(cfg.meta?.voiceDir, cfg.meta?.voiceExtra, name, { gap: 2, queue: true });
     else sound.say(name, { gap: 2, force: true });
   };
-  if (skit && (body.mode !== 'sit' || body.pull?.slip || toy.on || laser.on || ball.on || brain.secs !== null || skit.step(dt, body, ui, cue, cfg.meta?.self || '本喵', speakSkit))) endSkit();       // 被拎起来、被推着走、来活了：不演了
+  if (skit && (body.mode !== 'sit' || body.pull?.slip || toy.on || laser.on || ball.on || (brain.secs !== null && !skit.fromSnack) || skit.step(dt, body, ui, cue, cfg.meta?.self || '本喵', speakSkit))) endSkit();       // 被拎起来、被推着走、来活了：不演了
   if (soon && (body.mode !== 'sit' || press || body.planted)) { if (!press && body.play(soon.name, soon.to)) brain.home = true; soon = null; brain.busy = false; }
-  if (brain.wants) { const n = pick(brain.wants); brain.wants = null; if (n && !laser.on && !ball.on) act(n); }
+  if (brain.wants) { const n = pick(brain.wants); brain.wants = null; if (n && !playing) act(n); }
   if (toy.on) { toy.step(dt, mouse.x, mouse.y); if (toy.still > 180) window.PET.toy(false); }     // 拿出来忘了收：三分钟没动就自己收起，免得一直满帧跑
   if (laser.on) {
     laser.step(dt, mouse.x, mouse.y);

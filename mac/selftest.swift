@@ -23,8 +23,13 @@ import WebKit
     func look() async -> String { await js("PET.look()") as? String ?? "?" }
 
     check("默认无会话观察", app.watch.empty)
-    await wait(1.5)
-    let snd = await js("PET.sound.state+' '+PET.sound.loaded") as? String ?? "?"; check("台词齐", snd.hasSuffix(" 10"), snd)
+    for _ in 0..<24 {
+        await wait(0.25)
+        if await js("PET.sound.expected > 0 && PET.sound.loaded === PET.sound.expected") as? Bool == true { break }
+    }
+    let snd = await js("PET.sound.state+' '+PET.sound.loaded+'/'+PET.sound.expected") as? String ?? "?"
+    let sndOk = await js("PET.sound.expected === 29 && PET.sound.loaded === PET.sound.expected") as? Bool == true
+    check("台词齐", sndOk, snd)
     if part == "smoke" {
         let idle = await js("!PET.sound.on && PET.cfg.skin==='anime' && PET.body.mode==='sit'") as? Bool
         check("启动后默认静音、原版坐好", app.ready && !app.gaveUp && idle == true, "载入次数 \(app.load)")

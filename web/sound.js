@@ -6,7 +6,8 @@ const FUSS = { gap: 12, own: 40 };
 const bufsByDir = { voice: {} }, loadedKeys = new Set(), loadingByKey = new Map(), said = {}, last = {};
 const effects = new Set(), tails = new Set();
 let ctx, out, on = true, voiceOn = true, voiceDir = 'voice', extraLines = [], voice = null, nextAt = 0;
-let queued = null, queueTimer = null, awaitingLine = 0;
+let queued = null, queueTimer = null;
+const pendingDecodes = new Set();
 const curBufs = () => (bufsByDir[voiceDir] ??= {});
 let pending = [], wakeAt = null, resuming = false, napTimer, normalSleep = true;
 let timer, clock, clockAt, frozenAt;
@@ -31,6 +32,7 @@ function flushQueue() {
 }
 function cancel(interactionsOnly = false) {
   clearQueue();
+  pendingDecodes.clear();
   pending = interactionsOnly ? pending.filter(item => item.report) : [];
   for (const tail of tails) clearTimeout(tail);
   tails.clear();
@@ -176,6 +178,7 @@ function tone(f0, f1, dur, vol, type) {
 
 function dropLines() {
   clearQueue();
+  pendingDecodes.clear();
   pending = pending.filter(item => item.kind !== 'line');
   if (voice) {
     voice.node.stop();
@@ -209,6 +212,7 @@ export const sound = {
   },
   get state() { return ctx?.state; },
   get loaded() { return Object.keys(curBufs()).length; },
+  get expected() { return new Set([...LINES, ...extraLines]).size; },
   cancelInteraction() { cancel(true); },
   cancelReports(who) {
     function withdrawn(item) {
@@ -270,11 +274,11 @@ export const sound = {
     ready(true);
     loadDir(reqDir, ext);
     if (force && !queue) clearQueue();
-    if (queue && (voice || awaitingLine > 0 || pending.some(item => item.kind === 'line' && wall < item.until))) {
+    if (queue && (voice || pendingDecodes.size > 0 || pending.some(item => item.kind === 'line' && wall < item.until))) {
       queued = { dir: reqDir, extra: ext, names, opts: { gap, own, fallback } };
       return true;
     }
-    if (!force && !queue && (voice || awaitingLine > 0 || pending.some(item => item.kind === 'line' && wall < item.until) ||
+    if (!force && !queue && (voice || pendingDecodes.size > 0 || pending.some(item => item.kind === 'line' && wall < item.until) ||
         wall / 1000 < Math.max(nextAt, said[key] ?? 0))) return false;
     const bag = (bufsByDir[reqDir] ??= {});
     const primary = [].concat(names), fb = fallback ? [].concat(fallback) : [];
@@ -285,27 +289,27 @@ export const sound = {
     const waiting = primary.map(n => loadingByKey.get(`${reqDir}/${n}`)).filter(Boolean);
     let choices = pickFrom(primary);
     if (!choices.length && waiting.length) {
-      // 首次召唤搭档时音频还在解码，等解码完立即补播（最多等 2.5 秒）
-      const deadline = wall + 2500;
-      awaitingLine++;
-      Promise.all(waiting).finally(() => { awaitingLine = Math.max(0, awaitingLine - 1); }).then(() => {
-        if (performance.now() < deadline && audible()) {
+      // 首次召唤搭档时音频还在解码，等解码完立即补播（若中途取消则作废）
+      const deadline = wall + 2500, tok = {};
+      pendingDecodes.add(tok);
+      Promise.all(waiting).then(() => {
+        if (pendingDecodes.delete(tok) && performance.now() < deadline && audible()) {
           this.sayFrom(reqDir, ext, names, { gap, force, own, fallback, queue });
         }
-      });
+      }, () => pendingDecodes.delete(tok));
       return true;
     }
     if (!choices.length && fb.length) {
       const fbWaiting = fb.map(n => loadingByKey.get(`${reqDir}/${n}`)).filter(Boolean);
       choices = pickFrom(fb);
       if (!choices.length && fbWaiting.length) {
-        const deadline = wall + 2500;
-        awaitingLine++;
-        Promise.all(fbWaiting).finally(() => { awaitingLine = Math.max(0, awaitingLine - 1); }).then(() => {
-          if (performance.now() < deadline && audible()) {
+        const deadline = wall + 2500, tok = {};
+        pendingDecodes.add(tok);
+        Promise.all(fbWaiting).then(() => {
+          if (pendingDecodes.delete(tok) && performance.now() < deadline && audible()) {
             this.sayFrom(reqDir, ext, fb, { gap, force, own, queue });
           }
-        });
+        }, () => pendingDecodes.delete(tok));
         return true;
       }
     }
