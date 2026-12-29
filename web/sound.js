@@ -6,7 +6,7 @@ const FUSS = { gap: 12, own: 40 };
 const bufsByDir = { voice: {} }, loadedKeys = new Set(), loadingByKey = new Map(), said = {}, last = {};
 const effects = new Set(), tails = new Set();
 let ctx, out, on = true, voiceOn = true, voiceDir = 'voice', extraLines = [], voice = null, nextAt = 0;
-let queued = null, queueTimer = null;
+let queued = null, queueTimer = null, queueTimerOwner = null;
 const pendingDecodes = new Set();
 const curBufs = () => (bufsByDir[voiceDir] ??= {});
 let pending = [], wakeAt = null, resuming = false, napTimer, normalSleep = true;
@@ -19,16 +19,44 @@ function clearQueue() {
   queued = null;
   clearTimeout(queueTimer);
   queueTimer = null;
+  queueTimerOwner = null;
 }
 function flushQueue() {
   if (!queued || !audible()) { clearQueue(); return; }
   const next = queued;
   queued = null;
   clearTimeout(queueTimer);
+  queueTimerOwner = next.opts?.owner ?? null;
   queueTimer = setTimeout(() => {
     queueTimer = null;
-    if (audible() && !voice) sound.sayFrom(next.dir, next.extra, next.names, { ...next.opts, force: true, queue: false });
+    queueTimerOwner = null;
+    if (audible() && !voice) sound.sayFrom(next.dir, next.extra, next.names, { ...next.opts, force: true, queue: false, _preserveQueue: true });
   }, 180);
+}
+function cancelOwner(owner) {
+  if (!owner) return;
+  for (const tok of [...pendingDecodes]) {
+    if (tok.owner === owner) pendingDecodes.delete(tok);
+  }
+  if (queued?.opts?.owner === owner) queued = null;
+  if (queueTimer && queueTimerOwner === owner) {
+    clearTimeout(queueTimer);
+    queueTimer = null;
+    queueTimerOwner = null;
+  }
+  pending = pending.filter(item => item.owner !== owner);
+  if (voice?.owner === owner) {
+    voice.node.stop();
+    voice = null;
+    if (queued && audible() && pendingDecodes.size === 0) flushQueue();
+  } else if (!voice && pendingDecodes.size === 0 && queued && !queueTimer && audible() &&
+      !pending.some(item => item.kind === 'line')) {
+    flushQueue();
+  }
+  if (!pending.length && !voice && !effects.size) {
+    clearTimeout(timer);
+    timer = null;
+  }
 }
 function cancel(interactionsOnly = false) {
   clearQueue();
@@ -79,7 +107,7 @@ function check() {
   else if (voice || effects.size) watch(40);
 }
 
-function request(kind, play, report = false) {
+function request(kind, play, report = false, owner = null) {
   const wall = performance.now(), time = ctx.currentTime;
   const sleeping = ctx.state !== 'running';
   if (sleeping) {
@@ -99,7 +127,7 @@ function request(kind, play, report = false) {
     clock = time;
     clockAt = wall;
   }
-  pending.push({ kind, clock: time, until, play, report });
+  pending.push({ kind, clock: time, until, play, report, owner });
   if (pending.length === 1) watch(8);
   return true;
 }
@@ -214,6 +242,7 @@ export const sound = {
   get loaded() { return Object.keys(curBufs()).length; },
   get expected() { return new Set([...LINES, ...extraLines]).size; },
   cancelInteraction() { cancel(true); },
+  cancelOwner,
   cancelReports(who) {
     function withdrawn(item) {
       if (!item.report) return false;
@@ -267,15 +296,15 @@ export const sound = {
     }, report);
   },
   // 用指定角色的语音包说话（支持等待首次异步解码完成 + 双宠一唱一和顺序接话）
-  sayFrom(dir, extra, names, { gap = 4, force = false, own = 0, fallback = null, queue = false } = {}) {
+  sayFrom(dir, extra, names, { gap = 4, force = false, own = 0, fallback = null, queue = false, owner = null, _preserveQueue = false } = {}) {
     if (!audible()) return false;
     const reqDir = dir || 'voice', ext = Array.isArray(extra) ? extra : [];
     const wall = performance.now(), key = `${reqDir}:${names}`;
     ready(true);
     loadDir(reqDir, ext);
-    if (force && !queue) clearQueue();
+    if (force && !queue && !_preserveQueue) clearQueue();
     if (queue && (voice || pendingDecodes.size > 0 || pending.some(item => item.kind === 'line' && wall < item.until))) {
-      queued = { dir: reqDir, extra: ext, names, opts: { gap, own, fallback } };
+      queued = { dir: reqDir, extra: ext, names, opts: { gap, own, fallback, owner } };
       return true;
     }
     if (!force && !queue && (voice || pendingDecodes.size > 0 || pending.some(item => item.kind === 'line' && wall < item.until) ||
@@ -286,30 +315,36 @@ export const sound = {
       const alternate = own && list.length > 1;
       return list.filter(name => bag[name] && (!alternate || name !== last[key]));
     };
+    const maybeFlushIdle = () => {
+      if (!voice && pendingDecodes.size === 0 && queued && !queueTimer && audible() &&
+          !pending.some(item => item.kind === 'line')) flushQueue();
+    };
     const waiting = primary.map(n => loadingByKey.get(`${reqDir}/${n}`)).filter(Boolean);
     let choices = pickFrom(primary);
     if (!choices.length && waiting.length) {
-      // 首次召唤搭档时音频还在解码，等解码完立即补播（若中途取消则作废）
-      const deadline = wall + 2500, tok = {};
+      // 首次召唤搭档时音频还在解码，等解码完立即补播（若中途取消或搭档销毁则作废，并保留期间排队的回复）
+      const deadline = wall + 2500, tok = { owner };
       pendingDecodes.add(tok);
       Promise.all(waiting).then(() => {
-        if (pendingDecodes.delete(tok) && performance.now() < deadline && audible()) {
-          this.sayFrom(reqDir, ext, names, { gap, force, own, fallback, queue });
-        }
-      }, () => pendingDecodes.delete(tok));
+        if (!pendingDecodes.delete(tok)) return;
+        const ok = performance.now() < deadline && audible() &&
+          this.sayFrom(reqDir, ext, names, { gap, force, own, fallback, queue, owner, _preserveQueue: true });
+        if (!ok) maybeFlushIdle();
+      }, () => { pendingDecodes.delete(tok); maybeFlushIdle(); });
       return true;
     }
     if (!choices.length && fb.length) {
       const fbWaiting = fb.map(n => loadingByKey.get(`${reqDir}/${n}`)).filter(Boolean);
       choices = pickFrom(fb);
       if (!choices.length && fbWaiting.length) {
-        const deadline = wall + 2500, tok = {};
+        const deadline = wall + 2500, tok = { owner };
         pendingDecodes.add(tok);
         Promise.all(fbWaiting).then(() => {
-          if (pendingDecodes.delete(tok) && performance.now() < deadline && audible()) {
-            this.sayFrom(reqDir, ext, fb, { gap, force, own, queue });
-          }
-        }, () => pendingDecodes.delete(tok));
+          if (!pendingDecodes.delete(tok)) return;
+          const ok = performance.now() < deadline && audible() &&
+            this.sayFrom(reqDir, ext, fb, { gap, force, own, queue, owner, _preserveQueue: true });
+          if (!ok) maybeFlushIdle();
+        }, () => { pendingDecodes.delete(tok); maybeFlushIdle(); });
         return true;
       }
     }
@@ -323,12 +358,12 @@ export const sound = {
       node.connect(out);
       node.onended = () => { if (voice?.node === node) { voice = null; flushQueue(); } };
       node.start();
-      voice = { node, report: null, long: false };
+      voice = { node, report: null, long: false, owner };
       const start = performance.now() / 1000;
       if (own && choices.length > 1) last[key] = selected;
       nextAt = start + node.buffer.duration + gap;
       if (own) said[key] = start + own;
-    }, false);
+    }, false, owner);
   },
   blip(f0, f1, dur = .12, vol = .16, type = 'sine') {
     if (!audible()) return;

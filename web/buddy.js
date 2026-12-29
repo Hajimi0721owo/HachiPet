@@ -85,8 +85,8 @@ export class Buddy {
   }
 
   say(names, opts = {}) {
-    if (this.cfg.meta?.voice === false) return false;
-    return sound.sayFrom(this.cfg.meta?.voiceDir || 'voice', this.cfg.meta?.voiceExtra || [], names, opts);
+    if (this.dead || this.cfg.meta?.voice === false) return false;
+    return sound.sayFrom(this.cfg.meta?.voiceDir || 'voice', this.cfg.meta?.voiceExtra || [], names, { ...opts, owner: this });
   }
 
   ratio() { return this.body.size / this.body.dim.nat; }
@@ -507,6 +507,7 @@ export class Buddy {
 
   destroy() {
     this.dead = true;
+    sound.cancelOwner(this);
     this.endSkit();
     dropSkin(this.gl, this.cfg);
     ui.hush2();
