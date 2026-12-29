@@ -88,6 +88,12 @@ review-*.txt
 !/web/voice/laser_paw_a.m4a
 !/web/voice/ball_a.m4a
 !/web/voice/pepper_a.m4a
+!/web/voice/ride_0_ask.m4a
+!/web/voice/ride_0_trans.m4a
+!/web/voice/ride_1_ask.m4a
+!/web/voice/ride_1_trans.m4a
+!/web/voice/ride_2_ask.m4a
+!/web/voice/ride_2_trans.m4a
 !/web/voice/gpt/done_a.m4a
 !/web/voice/gpt/done_b.m4a
 !/web/voice/gpt/long_a.m4a
@@ -118,6 +124,12 @@ review-*.txt
 !/web/voice/gpt/laser_paw_a.m4a
 !/web/voice/gpt/ball_a.m4a
 !/web/voice/gpt/pepper_a.m4a
+!/web/voice/gpt/ride_0_raw.m4a
+!/web/voice/gpt/ride_0_wtf.m4a
+!/web/voice/gpt/ride_1_raw.m4a
+!/web/voice/gpt/ride_1_wtf.m4a
+!/web/voice/gpt/ride_2_raw.m4a
+!/web/voice/gpt/ride_2_wtf.m4a
 !/web/voice/fish/done_a.m4a
 !/web/voice/fish/done_b.m4a
 !/web/voice/fish/long_a.m4a
@@ -378,6 +390,8 @@ review-*.txt
 !/web/art/fish/startle.png
 !/web/art/fish/stretch.png
 !/web/art/fish/toy_fish.png
+!/web/art/ride/ride_a.png
+!/web/art/ride/ride_b.png
 /web/art/**/*.bin
 !/web/art/tang/dance0.bin
 !/web/art/tang/dance1.bin

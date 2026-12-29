@@ -586,7 +586,7 @@ namespace HachiPet
                 Log("Windows " + Environment.OSVersion.Version + " x64, WebView2 " + Diagnostic.VersionNumber(environment.BrowserVersionString));
                 Log("DPI " + Desktop.GetDpiForWindow(Handle) + ", scale " + scale.ToString("P0") + ", work area " + Width + "x" + Height);
                 CheckSessionPaths();
-                Check("语音解码齐全", await WaitFor("PET.sound.expected===30 && PET.sound.loaded===PET.sound.expected", 15000));
+                Check("语音解码齐全", await WaitFor("PET.sound.expected===36 && PET.sound.loaded===PET.sound.expected", 15000));
                 await web.ExecuteScriptAsync("PET.mute(true);PET.follow(true);PET.setSize(1);PET.home()");
                 await Task.Delay(1500);
                 Check("收到静音和跟随设置", state.muted && state.follow);

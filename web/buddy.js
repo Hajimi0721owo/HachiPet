@@ -18,7 +18,7 @@ const pick = l => l[Math.random() * l.length | 0];
 const buddyUi = { bubble: (big, small, secs) => ui.bubble2(big, small, secs) };
 
 export class Buddy {
-  constructor(gl, cfg, size, W, H, mainX) {
+  constructor(gl, cfg, size, W, H, mainX, silent = false) {
     this.gl = gl; this.cfg = cfg; this.size = size; this.W = W; this.H = H;
     this.doll = new Doll(); this.fx = new Fx(); this.fx.k = size;
     this.time = 0; this.happy = 1.6; this.blink = 2 + Math.random() * 3;
@@ -29,16 +29,19 @@ export class Buddy {
     this.spicyT = 0; this.spicyHopCd = 0; this.spicyFxCd = 0;
     this.laserPounceT = 0; this.laserConfuseT = 0; this.laserOnNow = false; this.laserX = 0;
     this.ballKickT = 0; this.ballCheerT = 0; this.ballKickDir = 1; this.ballOnNow = false; this.ballX = 0;
+    this.rideLook = null; this.rideRock = null; this.rideNoShadow = false;
     this.wanderT = 7 + Math.random() * 7; this.socialT = 14 + Math.random() * 10;
     this.touchT = 6; this.loveT = 0; this.hops = 0; this.dead = false;
     this.buildBody(size, W, H, mainX);
     sound.preload(cfg.meta?.voiceDir, cfg.meta?.voiceExtra);
-    // 登场小跳 + 气泡问候
-    this.body.F.vy = -340; this.body.F.y = this.body.floor - 16; this.body.qv = 2.6;
-    this.fx.hearts(3); this.fx.dust(this.body.F.x, this.body.floor, 6);
-    const [vBig, vSmall] = voiceLine(cfg.meta, 'visit_a');
-    ui.bubble2(vBig, vSmall, 3.2);
-    this.say('visit_a', { fallback: 'wake_a', gap: 2, force: true });
+    if (!silent) {
+      // 登场小跳 + 气泡问候
+      this.body.F.vy = -340; this.body.F.y = this.body.floor - 16; this.body.qv = 2.6;
+      this.fx.hearts(3); this.fx.dust(this.body.F.x, this.body.floor, 6);
+      const [vBig, vSmall] = voiceLine(cfg.meta, 'visit_a');
+      ui.bubble2(vBig, vSmall, 3.2);
+      this.say('visit_a', { fallback: 'wake_a', gap: 2, force: true });
+    }
   }
 
   get self() { return this.cfg.meta?.self || '本喵'; }
@@ -107,6 +110,7 @@ export class Buddy {
   rects() {
     const b = this.body, c = this.cfg;
     if (this.skit?.on && this.skit.hits) return this.skit.hits(b, this.sS);
+    if (this.rideLook && b.mode === 'sit' && c.tex[this.rideLook]) return this.rideLook;
     if (b.mode === 'sit') {
       const sc = this.asleep ? c.sleep : c.sit, h = (sc.foot - sc.top) * this.sS * b.q, w = sc.bodyW * this.sS;
       return [[b.F.x - w / 2 + b.shear * h * .4, b.F.y - h, w, h]];
@@ -308,16 +312,16 @@ export class Buddy {
     }
   }
 
-  sim(dt, { toy, laser, ball, snack, rain, rainMainTarget, mainBody, mainCfg, mainBusy, onCuddle, onBallKick, onRainCatch }) {
+  sim(dt, { toy, laser, ball, snack, rain, rideActive, rainMainTarget, mainBody, mainCfg, mainBusy, onCuddle, onBallKick, onRainCatch }) {
     const b = this.body;
     this.time += dt; this.happy -= dt; this.hug = Math.max(0, this.hug - dt);
     this.blink -= dt; if (this.blink < -.17) this.blink = 2.4 + Math.random() * 3.6;
-    this.touchT = this.press || toy.on || laser?.on || ball?.on || rain?.on || snack.on ? Math.max(this.touchT, 4) : this.touchT - dt;
+    this.touchT = this.press || toy.on || laser?.on || ball?.on || rain?.on || rideActive || snack.on ? Math.max(this.touchT, 4) : this.touchT - dt;
     if (b.sliding) this.happy = Math.max(this.happy, .25);
     if (b.mode === 'held' && !this.cfg.doll && this.ratio() > 2.05) this.say('panic_a', { gap: 12, own: 40 });
 
     const speakSkit = name => { if (!this.skit?.silent && this.touchT > 0) this.say(name, { gap: 2, force: name !== 'eat_a', queue: name === 'eat_a' }); };
-    if (this.skit && (b.mode !== 'sit' || b.pull?.slip || toy.on || laser?.on || ball?.on || rain?.on || snack.flying || this.skit.step(dt, b, buddyUi, (n, i) => this.cue(n, i), this.self, speakSkit))) {
+    if (this.skit && (b.mode !== 'sit' || b.pull?.slip || toy.on || laser?.on || ball?.on || rain?.on || rideActive || snack.flying || this.skit.step(dt, b, buddyUi, (n, i) => this.cue(n, i), this.self, speakSkit))) {
       this.endSkit();
     }
 
@@ -383,7 +387,7 @@ export class Buddy {
     }
 
     // 自主溜达、避让重叠与和主宠贴贴互动
-    if (!this.press && !this.skit && !toy.on && !laser?.on && !ball?.on && !rain?.on && !snack.on && b.mode === 'sit' && b.planted && !b.sliding && this.hug <= 0) {
+    if (!this.press && !this.skit && !toy.on && !laser?.on && !ball?.on && !rain?.on && !rideActive && !snack.on && b.mode === 'sit' && b.planted && !b.sliding && this.hug <= 0) {
       const dist = Math.abs(b.F.x - mainBody.F.x);
       // 太重叠时轻轻挪开一步，互不遮挡
       if (!mainBusy && mainBody.mode === 'sit' && mainBody.planted && !mainBody.sliding && dist < 58 * this.size) {
@@ -456,6 +460,7 @@ export class Buddy {
       if (c.tex.spicy_a && c.tex.spicy_b) return Math.floor(this.time / .13) % 2 ? 'spicy_b' : 'spicy_a';
       if (c.tex.startle) return 'startle';
     }
+    if (this.rideLook && b.mode === 'sit' && c.tex[this.rideLook]) return this.rideLook;
     if (b.mode === 'sit') {
       if (this.laserConfuseT > 0 && c.tex.laser_b) return 'laser_b';
       if ((this.laserPounceT > 0 || (this.laserOnNow && !this.press)) && c.tex.laser_a) return 'laser_a';
@@ -481,11 +486,11 @@ export class Buddy {
     const ballLean = this.ballKickT > 0 ? this.ballKickDir * .14 * (this.ballKickT / .46)
       : l === 'ball_b' ? Math.sin(this.time * 11) * .078
       : this.ballOnNow && !this.press ? clamp((this.ballX - b.F.x) / 480 + b.F.vx / 5200, -.13, .13) : 0;
-    const rock = this.spicyT > 0 ? Math.sin(this.time * 52) * .095 : laserLean || ballLean || (c.doll ? this.doll.rock : 0);
+    const rock = this.rideRock !== null ? this.rideRock : this.spicyT > 0 ? Math.sin(this.time * 52) * .095 : laserLean || ballLean || (c.doll ? this.doll.rock : 0);
     const seat = sit ? sitRows(b, this.skit?.layers ? c.sit : pc, this.sS, this.time, rock) : null;
     const dance = sit && this.skit?.on && this.skit.layers?.(b, this.sS, seat, c.tex.sit);
     const mesh = dance ? dance.map(d => d[0]) : sit ? [seat] : c.doll ? [dollMesh(b, l === 'reach' ? c.reach : c.noodle, this.sN)] : noodleMesh(b, l === 'noodle_reach' ? c.reach : c.noodle, this.sN, c.fur);
-    const sh = shadowRows(b, wide, dance ? this.skit.lift(this.sS) : 0);
+    const sh = this.rideNoShadow ? [] : shadowRows(b, wide, dance ? this.skit.lift(this.sS) : 0);
     const zs = l === 'sit_sleep' ? zRows(b.F.x + c.sit.bodyW * this.sS * .3, b.F.y - (c.sleep.foot - c.sleep.top) * this.sS + 2, this.time) : [];
     const fs = this.skit?.on ? this.skit.bubbles(b, pc.bodyW * this.sS, (pc.foot - pc.top) * this.sS) : [];
     const ps = this.fx.on ? this.fx.rows() : [];
@@ -496,7 +501,7 @@ export class Buddy {
       : this.H;
     return {
       sh, mesh, dance, tex, fs, ps, zs, tallNeed,
-      boxes: [sh, ...mesh, ...zs.map(z => z[0]), ...fs.map(f => f[0]), ...ps.map(p => p[0])],
+      boxes: [...(sh.length ? [sh] : []), ...mesh, ...zs.map(z => z[0]), ...fs.map(f => f[0]), ...ps.map(p => p[0])],
     };
   }
 

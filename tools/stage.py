@@ -7,7 +7,7 @@ from shutil import copyfile
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
-CODE = "index.html acts.js body.js brain.js buddy.js dance.js doll.js draw.js fx.js gl.js grow.js pet.js rain.js skins.js skits.js sound.js toy.js ui.js".split()
+CODE = "index.html acts.js body.js brain.js buddy.js dance.js doll.js draw.js fx.js gl.js grow.js pet.js rain.js ride.js skins.js skits.js sound.js toy.js ui.js".split()
 FISH = ["eat_a", "eat_b", "eat_c"]
 HUMAN_SKITS = {
     "eat": FISH,
@@ -50,9 +50,11 @@ VOICE = "done_a done_b long_a hang_a pop_a pop_b panic_a hug_a wake_a poke_a".sp
 VOICE_SKIT = "eat_a bath_a stretch_a spin_a doze_a game_a magic_a blow_a".split()
 VOICE_DOLL = "shy_a pout_a dizzy_a hide_a".split()
 VOICE_BUDDY = "visit_a win_a lose_a cuddle_a laser_a laser_paw_a ball_a pepper_a".split()
-VOICE_CAT_EXTRA = VOICE_SKIT + VOICE_DOLL + VOICE_BUDDY
+VOICE_RIDE_CAT = "ride_0_ask ride_0_trans ride_1_ask ride_1_trans ride_2_ask ride_2_trans".split()
+VOICE_RIDE_DRAGON = "ride_0_raw ride_0_wtf ride_1_raw ride_1_wtf ride_2_raw ride_2_wtf".split()
+VOICE_CAT_EXTRA = VOICE_SKIT + VOICE_DOLL + VOICE_BUDDY + VOICE_RIDE_CAT
 VOICE_EXTRA = {
-    "gpt": VOICE_SKIT + VOICE_DOLL + VOICE_BUDDY,
+    "gpt": VOICE_SKIT + VOICE_DOLL + VOICE_BUDDY + VOICE_RIDE_DRAGON,
     "fish": VOICE_SKIT + VOICE_BUDDY,
 }
 POSES = "ball_a ball_b hang laser_a laser_b noodle_free noodle_held noodle_panic noodle_reach noodle_work sit sit_happy sit_hug sit_sleep spicy_a spicy_b toy_fish".split()
@@ -136,6 +138,7 @@ def stage_files(target):
         packed = {key: skit["pack"] for key, skit in cfg.get("skits", {}).items() if "pack" in skit}
         if packed != ({"dance": "dance"} if skin == "tang" else {}):
             raise SystemExit("Unexpected dance package.")
+    assets.extend(["art/ride/art.json", "art/ride/ride_a.png", "art/ride/ride_b.png"])
     assets.extend(dance_files())
     files = [(checked_file(WEB, name), target / name) for name in assets]
     files.extend((checked_file(ROOT, name), target.parent / name) for name in DOCUMENTS)

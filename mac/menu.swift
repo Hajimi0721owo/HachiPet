@@ -4,7 +4,7 @@ import AppKit
 extension App: NSMenuDelegate {
     func buildMenu() {
         let rows: [(String, String)?] = [
-            ("拿出逗猫棒", "PET.toy(!PET.toyNow.on)"), ("打开激光笔", "PET.laser(!PET.laserNow.on)"), ("丢出毛线球", "PET.ball(!PET.ballNow.on)"), ("零食雨接接乐", "PET.rain(!PET.rainNow.on)"), ("抛一条小鱼干", "PET.toss()"), ("快进看她变长", "PET.demo()"), ("小动作", ""), nil,
+            ("拿出逗猫棒", "PET.toy(!PET.toyNow.on)"), ("打开激光笔", "PET.laser(!PET.laserNow.on)"), ("丢出毛线球", "PET.ball(!PET.ballNow.on)"), ("零食雨接接乐", "PET.rain(!PET.rainNow.on)"), ("猫骑龙 · 传话翻译", "PET.ride(!PET.rideNow.on)"), ("抛一条小鱼干", "PET.toss()"), ("快进看她变长", "PET.demo()"), ("小动作", ""), nil,
             ("陪我等 AI", "observe"),
             ("长度", ""), ("不变长", "PET.grow('none')"), ("一点点（你走开才长）", "PET.grow('little')"), ("随便长", "PET.grow('free')"), nil,
             ("出声", "PET.mute(PET.sound.on)"), nil,
@@ -93,6 +93,10 @@ extension App: NSMenuDelegate {
             }
             if (i.representedObject as? String) == "PET.rain(!PET.rainNow.on)" {
                 i.title = yes("rain") ? "收起零食雨" : "零食雨接接乐"
+                continue
+            }
+            if (i.representedObject as? String) == "PET.ride(!PET.rideNow.on)" {
+                i.title = yes("ride") ? "收起猫骑龙" : "猫骑龙 · 传话翻译"
                 continue
             }
             if (i.representedObject as? String) == "PET.toss()" {

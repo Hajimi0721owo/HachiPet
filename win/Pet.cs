@@ -34,6 +34,7 @@ namespace HachiPet
         public bool laser { get; set; }
         public bool ball { get; set; }
         public bool rain { get; set; }
+        public bool ride { get; set; }
         public bool snack { get; set; }
         public bool asleep { get; set; }
     }
@@ -562,7 +563,7 @@ namespace HachiPet
 
         private bool InteractiveActive
         {
-            get { return state.rain || state.laser || state.ball || state.snack; }
+            get { return state.rain || state.laser || state.ball || state.snack || state.ride; }
         }
 
         // Preserve WS_EX_NOACTIVATE / MA_NOACTIVATE: detect Escape natively without taking keyboard focus.
@@ -682,6 +683,7 @@ namespace HachiPet
             var laser = Command("打开激光笔", () => state.laser ? "PET.laser(false)" : "PET.laser(true)");
             var ball = Command("丢出毛线球", () => state.ball ? "PET.ball(false)" : "PET.ball(true)");
             var rain = Command("零食雨接接乐", () => state.rain ? "PET.rain(false)" : "PET.rain(true)");
+            var ride = Command("猫骑龙 · 传话翻译", () => state.ride ? "PET.ride(false)" : "PET.ride(true)");
             var toss = Command("抛一条小鱼干", () => "PET.toss()");
             var demo = Command("快进看她变长", () => "PET.demo()");
             var actions = ActionMenu();
@@ -720,6 +722,7 @@ namespace HachiPet
                 laser.Text = state.laser ? "收起激光笔" : "打开激光笔";
                 ball.Text = state.ball ? "收起毛线球" : "丢出毛线球";
                 rain.Text = state.rain ? "收起零食雨" : "零食雨接接乐";
+                ride.Text = state.ride ? "收起猫骑龙" : "猫骑龙 · 传话翻译";
                 toss.Text = tossLabel;
                 demo.Enabled = none.Enabled = little.Enabled = free.Enabled = state.@long ?? true;
                 foreach (ToolStripMenuItem action in actions.DropDownItems)

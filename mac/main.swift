@@ -90,7 +90,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     }
     var interactiveActive: Bool {
         (state["rain"] as? Bool ?? false) || (state["laser"] as? Bool ?? false) ||
-        (state["ball"] as? Bool ?? false) || (state["snack"] as? Bool ?? false)
+        (state["ball"] as? Bool ?? false) || (state["snack"] as? Bool ?? false) ||
+        (state["ride"] as? Bool ?? false)
     }
     func pace(_ now: Double) -> Double {
         if !win.isVisible { return 1 }
