@@ -107,7 +107,7 @@ function rideComboRect() {
   const pc = combo.cfg.poses[ride.comboPose()];
   const h = (pc.foot - pc.top) * p.dragonS * p.dragonBody.q, w = pc.bodyW * p.dragonS;
   const leftFrac = ride.flip ? .62 : .38;
-  return [p.dragonBody.F.x - w * leftFrac, p.dragonBody.F.y - h, w, h];
+  return [p.dragonBody.F.x - w * leftFrac, p.dragonBody.F.y - ride.hopLift(size) - h, w, h];
 }
 function stopRideImmediate() {
   if (!ride.on) return;
@@ -852,6 +852,8 @@ function sim(dt) {
         sound.pop();
         p.catFx.pow(ev.x, ev.y, 9, 'star', 125);
         p.dragonFx.hearts(3);
+      } else if (ev.type === 'step') {
+        p.dragonFx.dust(ev.x, ev.y, 2);
       } else if (ev.type === 'dismounted') {
         sound.boing();
         p.catFx.dust(ev.x, ev.y, 6);
@@ -966,16 +968,13 @@ function draw() {
   const combo = rideCombo();
   if (combo) {
     const p = ridePair(), pose = ride.comboPose(), pc = combo.cfg.poses[pose], dBody = p.dragonBody, dS = p.dragonS;
-    const b = ride.currentBeat;
-    const comboRock = b?.key.endsWith('_wtf')
-      ? Math.sin(time * 28) * .048
-      : ride.moving
-        ? ride.facing * .026 + Math.sin(ride.strideT * Math.PI) * .022
-        : Math.sin(time * 3.2) * .018;
-    const seat = sitRows(dBody, pc, dS, time, comboRock, ride.flip);
-    const sh = shadowRows(dBody, pc.bodyW * dS * .78, 0);
+    const lift = ride.hopLift(size);
+    const drawBody = lift > 0 ? { ...dBody, F: { ...dBody.F, y: dBody.F.y - lift } } : dBody;
+    const comboRock = ride.strideRock(time);
+    const seat = sitRows(drawBody, pc, dS, time, comboRock, ride.flip);
+    const sh = shadowRows(dBody, pc.bodyW * dS * .74, lift);
     const ps = fx.on ? fx.rows() : [], bps = buddy?.fx.on ? buddy.fx.rows() : [];
-    const tall = Math.min(H, Math.ceil((pc.foot - pc.top) * dS * 1.9 + 160));
+    const tall = Math.min(H, Math.ceil((pc.foot - pc.top) * dS * 1.9 + 180));
     const [x0, x1] = boxOf(sh, seat, ...ps.map(f => f[0]), ...bps.map(f => f[0]));
     gl.begin(x0, H - tall, Math.max(64, x1 - x0), tall, devicePixelRatio || 1);
     gl.mesh(shadow, sh);

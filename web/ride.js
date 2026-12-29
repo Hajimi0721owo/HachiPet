@@ -120,7 +120,9 @@ export class Ride {
     this.walkT = .55;
     this.walkDir = -1;
     this.facing = -1;      // -1 朝左（原始贴图方向），+1 朝右（水平镜像）
-    this.strideT = 0;
+    this.strideT = 0;      // 当前小跑单步相位 [0, 1)
+    this.strideCount = 0;
+    this.restPose = 'walk_a';
     this.moving = false;
     this.trotTarget = null;
     this.trotVx = 0;
@@ -172,9 +174,26 @@ export class Ride {
     const b = this.currentBeat;
     if (b?.key.endsWith('_wtf')) return 'wtf';
     if (b?.key.endsWith('_trans')) return 'trans';
-    if (this.moving) return Math.floor(this.strideT) % 2 ? 'walk_b' : 'walk_a';
     if (b?.key.endsWith('_raw')) return 'walk_b';
-    return 'walk_a';
+    if (this.moving) return 'walk_a';
+    if (b?.key.endsWith('_ask')) return 'walk_a';
+    return this.restPose;
+  }
+
+  hopLift(size) {
+    if (!this.moving) return 0;
+    return Math.sin(clamp(this.strideT, 0, 1) * Math.PI) * 14 * size;
+  }
+
+  strideRock(time) {
+    const b = this.currentBeat;
+    if (b?.key.endsWith('_wtf')) return Math.sin(time * 28) * .048;
+    if (this.moving) {
+      const p = clamp(this.strideT, 0, 1);
+      // 起跳前倾 → 腾空微仰 → 落地轻点，配出小马哒哒欢快感
+      return this.facing * (.042 + .048 * Math.cos(p * Math.PI));
+    }
+    return Math.sin(time * 2.8) * .016;
   }
 
   // 非专属合体皮肤组合的兜底表情（避免用站立踢球姿势踩在头顶）
@@ -207,6 +226,8 @@ export class Ride {
     this.walkDir = dragonBody.F.x > W * .5 ? -1 : 1;
     this.facing = this.walkDir;
     this.strideT = 0;
+    this.strideCount = 0;
+    this.restPose = 'walk_a';
     this.moving = false;
     this.trotTarget = null;
     this.trotVx = 0;
@@ -312,51 +333,75 @@ export class Ride {
       return events;
     }
 
-    // 龙娘四肢着地背着猫猫小跑漫步（念翻译/震惊吐槽拍时停下来演表情）
+    // 龙娘四肢着地欢快蹦哒小跑（单步起跳弧线 + 落地微压弹，不滑步、不鬼畜闪帧）
     const curB = this.currentBeat;
     const holdPose = !!curB && (curB.key.endsWith('_trans') || curB.key.endsWith('_wtf') || curB.key.endsWith('_raw'));
     if (holdPose || dragonPressed || dragonBody.mode !== 'sit' || !dragonBody.planted || dragonBody.pull) {
       this.moving = false;
       this.trotTarget = null;
       this.trotVx = 0;
+      this.strideT = 0;
     } else if (useCombo) {
       if (this.trotTarget === null) {
         this.walkT -= dt;
         if (this.walkT <= 0) {
           const margin = 135 * size;
-          if (dragonBody.F.x < margin + 70) this.walkDir = 1;
-          else if (dragonBody.F.x > W - margin - 70) this.walkDir = -1;
-          else if (Math.random() < .32) this.walkDir = -this.walkDir;
-          const dist = (this.phase === 'skit' ? 115 + Math.random() * 75 : 175 + Math.random() * 145) * size;
+          if (dragonBody.F.x < margin + 80) this.walkDir = 1;
+          else if (dragonBody.F.x > W - margin - 80) this.walkDir = -1;
+          else if (Math.random() < .35) this.walkDir = -this.walkDir;
+          const dist = (this.phase === 'skit' ? 110 + Math.random() * 65 : 190 + Math.random() * 145) * size;
           let target = clamp(dragonBody.F.x + this.walkDir * dist, margin, W - margin);
-          if (Math.abs(target - dragonBody.F.x) < 40) {
+          if (Math.abs(target - dragonBody.F.x) < 48) {
             this.walkDir = -this.walkDir;
             target = clamp(dragonBody.F.x + this.walkDir * dist, margin, W - margin);
           }
           this.trotTarget = target;
           this.facing = target < dragonBody.F.x ? -1 : 1;
           this.moving = true;
+          this.strideT = 0;
         }
       } else {
         const dx = this.trotTarget - dragonBody.F.x;
-        const speed = (this.phase === 'skit' ? 72 : 108) * size;
-        if (Math.abs(dx) <= speed * dt + 2) {
+        const dir = Math.sign(dx) || this.facing;
+        const strideDur = this.phase === 'skit' ? .42 : .37;
+        const prevP = this.strideT;
+        this.strideT += dt / strideDur;
+        let landed = false;
+        if (this.strideT >= 1) {
+          this.strideT -= 1;
+          this.strideCount++;
+          landed = true;
+        }
+        // 空中加速、落地略缓：彻底摆脱冰面匀速平移感
+        const baseSpeed = (this.phase === 'skit' ? 92 : 132) * size;
+        const speed = baseSpeed * (.58 + .66 * Math.sin(clamp(this.strideT, 0, 1) * Math.PI));
+        const stepX = speed * dt;
+        if (Math.abs(dx) <= stepX + 3 && (landed || prevP > .72 || Math.abs(dx) < 8)) {
           dragonBody.F.x = this.trotTarget;
           this.trotTarget = null;
           this.moving = false;
           this.trotVx = 0;
-          this.walkT = this.phase === 'skit' ? 1.8 + Math.random() * 1.3 : 1.0 + Math.random() * 1.4;
+          this.strideT = 0;
+          dragonBody.q = .92;
+          this.restPose = this.phase === 'cruise' && Math.random() < .45 ? 'walk_b' : 'walk_a';
+          this.walkT = this.phase === 'skit' ? 2.4 + Math.random() * 1.4 : 2.2 + Math.random() * 2.0;
+          events.push({ type: 'step', x: dragonBody.F.x, y: dragonBody.floor });
         } else {
-          const dir = Math.sign(dx);
           this.facing = dir;
           this.moving = true;
           this.trotVx = dir * speed;
-          dragonBody.F.x += this.trotVx * dt;
+          dragonBody.F.x = Math.abs(dx) <= stepX ? this.trotTarget : dragonBody.F.x + this.trotVx * dt;
           dragonBody.F.y = dragonBody.floor;
           dragonBody.F.vx = 0;
           dragonBody.F.vy = 0;
-          this.strideT += dt * (this.phase === 'skit' ? 3.5 : 4.4);
-          dragonBody.q = 1 + Math.sin(this.strideT * Math.PI) * .026;
+          // 起跳轻拉长 → 腾空饱满 → 落地软压弹
+          const p = clamp(this.strideT, 0, 1);
+          dragonBody.q = p < .2 ? 1 + .055 * (p / .2)
+            : p < .82 ? 1.055 - .045 * ((p - .2) / .62)
+            : 1.01 - .10 * ((p - .82) / .18);
+          if (landed && this.strideCount % 2 === 1) {
+            events.push({ type: 'step', x: dragonBody.F.x - dir * 24 * size, y: dragonBody.floor });
+          }
         }
       }
     } else {
