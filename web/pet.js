@@ -57,7 +57,7 @@ function build() {
 }
 addEventListener('resize', build); build();
 const paw = () => (cfg.reach.pit - cfg.reach.top) * sN;
-const state = () => post({ type: 'state', muted: !sound.on, follow: brain.grow !== 'none', grow: brain.grow, toy: toy.on, laser: laser.on, ball: ball.on, rain: rain.on, asleep: brain.asleep, skin: cfg.skin, buddy: buddy?.cfg.skin || '', size, acts: acts(), long: !cfg.doll });       // long：这套皮肤会不会变长
+const state = () => post({ type: 'state', muted: !sound.on, follow: brain.grow !== 'none', grow: brain.grow, toy: toy.on, laser: laser.on, ball: ball.on, rain: rain.on, snack: !!snack?.on, asleep: brain.asleep, skin: cfg.skin, buddy: buddy?.cfg.skin || '', size, acts: acts(), long: !cfg.doll });       // long：这套皮肤会不会变长
 
 // ---- 命中区：告诉外壳哪里能点，其余地方鼠标直接穿过去 ----
 const headBox = () => { const hw = cfg.noodle.headW * sN, h = body.dim.head, up = body.grow?.track.hanging(body.grow.L); return [body.H.x - hw / 2, up ? body.H.y - h * .2 : body.H.y - h, hw, h * 1.2]; };
@@ -211,18 +211,22 @@ addEventListener('contextmenu', e => {
     wake(); return;
   }
   if (snack?.on && (grabSnack || snack.hit(e.clientX, e.clientY))) {
-    grabSnack = false; snack.clear(); document.body.classList.remove('grabbing'); ui.hush(); wake(); return;
+    grabSnack = false; snack.clear(); document.body.classList.remove('grabbing'); ui.hush(); state(); wake(); return;
   }
   if (ball.on && (grabBall || ball.hit(e.clientX, e.clientY))) {
     setBall(false); return;
   }
   if (hit(e.clientX, e.clientY)) { state(); post({ type: 'menu' }); }
 });
+function cancelInteractive() {
+  if (rain.on) { setRain(false); return true; }
+  if (laser.on) { setLaser(false); return true; }
+  if (ball.on) { setBall(false); return true; }
+  if (snack?.on) { grabSnack = false; snack.clear(); document.body.classList.remove('grabbing'); ui.hush(); state(); wake(); return true; }
+  return false;
+}
 addEventListener('keydown', e => {
-  if (e.key === 'Escape' && rain.on) { setRain(false); return; }
-  if (e.key === 'Escape' && laser.on) { setLaser(false); return; }
-  if (e.key === 'Escape' && ball.on) { setBall(false); return; }
-  if (e.key === 'Escape' && snack?.on) { grabSnack = false; snack.clear(); document.body.classList.remove('grabbing'); ui.hush(); wake(); }
+  if (e.key === 'Escape') cancelInteractive();
 });
 
 // ---- 小动作 ----
@@ -267,7 +271,7 @@ function tossSnack() {
   grabSnack = false; snackHopT = .12; snackEatAt = 0; snackEatPending = false; touchT = 14; happy = 1.2;
   fx.pow(x0, y0, 6, 'spark', 85); sound.pop();
   ui.bubble('按住零食往后拉！', buddy ? '松手后两只会抢着接哦 · 右键取消' : '像弹弓一样瞄准，松手发射 · 右键取消', 3.4);
-  wake();
+  state(); wake();
 }
 function stepSnack(dt) {
   if (snackEatAt > 0) snackEatAt = Math.max(0, snackEatAt - dt);
@@ -279,7 +283,7 @@ function stepSnack(dt) {
   for (const ev of snack.step(dt, W, body.floor)) {
     if (ev === 'bounce') sound.hop();
     else if (ev === 'spark') fx.add('spark', snack.x, snack.y, { vx: (Math.random() - .5) * 40, vy: -26, r: 6, life: .42 });
-    else if (ev === 'expire') { fx.dust(snack.x, body.floor, 5); snackStreak = 0; }
+    else if (ev === 'expire') { fx.dust(snack.x, body.floor, 5); snackStreak = 0; state(); }
   }
   if (!snack.flying) return;
   const buddyHit = buddy ? buddy.chaseSnack(dt, snack) : null;
@@ -305,7 +309,7 @@ function stepSnack(dt) {
   const mainName = cfg.meta?.name || cfg.skin, mainSelf = cfg.meta?.self || '本喵';
   const buddyWon = buddyHit && (!mainHit || buddyHit.dist < mainHit.dist);
   if (buddyWon) {
-    snack.clear(); snackWinsBuddy++;
+    snack.clear(); state(); snackWinsBuddy++;
     const score = `抢食 ${mainName} ${snackWinsMain} : ${snackWinsBuddy} ${buddy.name}`;
     buddy.onWonSnack(buddyHit.air, buddyHit.cx, buddyHit.cy, score);
     // 主宠被搭档抢先：气鼓鼓反应
@@ -319,7 +323,7 @@ function stepSnack(dt) {
     return;
   }
   const { air, cx, cy } = mainHit;
-  snack.clear(); snackStreak++;
+  snack.clear(); state(); snackStreak++;
   if (buddy) snackWinsMain++;
   const isNew = snackStreak > snackBest;
   if (isNew) { snackBest = snackStreak; store.set('snackBest', snackBest); }
@@ -917,6 +921,7 @@ window.PET = {
   ball: setBall, get ballNow() { return ball; },
   rain: setRain, get rainNow() { return rain; },
   toss: tossSnack, get snackNow() { return snack; },
+  cancel: cancelInteractive,
   mute(v) { sound.on = !v; store.set('muted', v); state(); }, 
   grow(v) { if (GROWS.includes(v)) { brain.grow = v; brain.fold = null; store.set('grow', v); state(); wake(); } }, follow(v) { this.grow(v ? 'little' : 'none'); },
   user(still, watching) { const was = brain.away; brain.user(still, watching, Date.now() / 1000); if (was !== brain.away) wake(); },       // 键鼠静了几秒；在放视频 / 演示吗

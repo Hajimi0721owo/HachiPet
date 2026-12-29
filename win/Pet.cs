@@ -34,6 +34,7 @@ namespace HachiPet
         public bool laser { get; set; }
         public bool ball { get; set; }
         public bool rain { get; set; }
+        public bool snack { get; set; }
         public bool asleep { get; set; }
     }
 
@@ -48,8 +49,9 @@ namespace HachiPet
         private readonly Timer pointer = new Timer { Interval = 16 };
         private readonly Timer agents = new Timer { Interval = 2000 };
         private readonly Timer routingGuard = new Timer { Interval = 500 };
+        private readonly Timer escapeTimer = new Timer { Interval = 50 };
         private Blockage previousBlock;
-        private bool repairAttempted;
+        private bool repairAttempted, escapeHeld;
         private int routingRepairs;
         private readonly AgentWatch watch;
         private readonly Timer idleTimer = new Timer { Interval = 400 };
@@ -186,6 +188,7 @@ namespace HachiPet
             watch = paths.Isolated ? new AgentWatch((source, requestOnly) => null)
                 : new AgentWatch(HookInput.Open, new RequestMemory());
             routingGuard.Tick += delegate { CheckRouting(); };
+            escapeTimer.Tick += delegate { PollEscape(); };
             idleTimer.Tick += delegate { UpdateIdle(); };
             Text = "哈基米桌宠";
             Bounds = Desktop.WorkArea();
@@ -482,6 +485,7 @@ namespace HachiPet
                 case "hit": mouse.SetHits(msg.rects); break;
                 case "state":
                     state = msg;
+                    RefreshEscape();
                     if (menu.Visible && syncMenu != null) syncMenu();
                     break;
                 case "want":
@@ -519,6 +523,7 @@ namespace HachiPet
             BuildMenu();
             if (!watch.Empty) ObservationChanged(null);
             RefreshPointer();
+            RefreshEscape();
         }
 
         private void ObservationChanged(Source? stopped)
@@ -553,6 +558,32 @@ namespace HachiPet
             lastPointer = null;
             pointer.Enabled = shots == null && ready && Visible && wantPointer;
             if (pointer.Enabled) SendPointer();
+        }
+
+        private bool InteractiveActive
+        {
+            get { return state.rain || state.laser || state.ball || state.snack; }
+        }
+
+        // Preserve WS_EX_NOACTIVATE / MA_NOACTIVATE: detect Escape natively without taking keyboard focus.
+        private void RefreshEscape()
+        {
+            bool need = shots == null && ready && Visible && InteractiveActive;
+            if (!need) escapeHeld = false;
+            else if (!escapeTimer.Enabled) escapeHeld = (Desktop.GetAsyncKeyState(0x1B) & 0x8000) != 0;
+            escapeTimer.Enabled = need;
+        }
+
+        private void PollEscape()
+        {
+            if (closing || web == null || !Visible || !InteractiveActive) { RefreshEscape(); return; }
+            bool down = (Desktop.GetAsyncKeyState(0x1B) & 0x8000) != 0; // VK_ESCAPE
+            if (down && !escapeHeld)
+            {
+                escapeHeld = true;
+                web.ExecuteScriptAsync("PET.cancel()");
+            }
+            else if (!down) escapeHeld = false;
         }
 
         private async void SendPointer()
@@ -592,6 +623,7 @@ namespace HachiPet
                 routingGuard.Start();
             }
             RefreshPointer();
+            RefreshEscape();
         }
 
         private ToolStripMenuItem ActionMenu()
@@ -782,6 +814,7 @@ namespace HachiPet
             resourcesClosed = true;
             closing = true;
             routingGuard.Dispose();
+            escapeTimer.Dispose();
             watchdog.Dispose();
             pointer.Dispose();
             agents.Dispose();

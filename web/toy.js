@@ -397,6 +397,7 @@ export class Ball {
     this.lastTouch = 'user'; this.cdMain = .18; this.cdBuddy = .18;
     const moved = Math.hypot(x - this.grabX, y - this.grabY);
     if (moved < 9) {
+      this.samples = [];
       // 轻点一下 = 帮她们把球踢高传出去！
       const dir = Math.random() < .5 ? -1 : 1;
       this.vx = dir * (260 + Math.random() * 180);
@@ -404,7 +405,12 @@ export class Ball {
       this.vr = dir * 9; this.sq = 1.28;
       return 'tap';
     }
+    // 松手前按当前时刻淘汰过期采样并补录静止点，防止拖快后停手再松仍然猛甩出去
+    this.samples.push({ x: this.x, y: this.y, t: now });
+    const cut = now - 95;
+    while (this.samples.length > 1 && this.samples[0].t < cut) this.samples.shift();
     const a = this.samples[0], b = this.samples[this.samples.length - 1];
+    this.samples = [];
     const dt = Math.max(.016, (b.t - a.t) / 1000);
     this.vx = clamp((b.x - a.x) / dt, -1550, 1550);
     this.vy = clamp((b.y - a.y) / dt, -1450, 1100);
@@ -507,11 +513,11 @@ export function chaseBall(dt, body, fx, size, ball, st, { who, partnerX, W, spee
   const maxCourt = dual ? (who === 'main' ? W - 80 : mid - 70 * size) : W - 70;
   const readyX = who === 'main' ? W * .76 : W * .24;
 
-  // 撞球 / 凌空顶球判定（双宠时只在轮到自己或球已进自己半场时触球）
+  // 撞球 / 凌空顶球判定（双宠时只在轮到自己或球已进自己半场时触球；垂直方向覆盖脚底到头顶，贴墙滚球也能踢到）
   const myTurn = !dual || (who === 'main' ? ball.x >= mid - 25 : ball.x <= mid + 25) ||
     (ball.lastTouch !== who && (who === 'main' ? ball.vx > 60 : ball.vx < -60));
-  const bodyCy = body.F.y - body.dim.sitH * .54;
-  if (cd <= 0 && myTurn && Math.hypot(ball.x - body.F.x, ball.y - bodyCy) < ball.r + 44 * size) {
+  const contactY = clamp(ball.y, body.F.y - body.dim.sitH * .82, body.F.y - ball.r);
+  if (cd <= 0 && myTurn && Math.hypot(ball.x - body.F.x, ball.y - contactY) < ball.r + 44 * size) {
     const isAir = !body.planted || up > body.dim.sitH * .65;
     const res = ball.kickBy(who, body.F.x, partnerX, W, isAir);
     if (body.planted) body.qv -= 3.2;
@@ -547,14 +553,16 @@ export function chaseBall(dt, body, fx, size, ball, st, { who, partnerX, W, spee
     return true;
   }
 
-  // 预判落点在自己半场内迎球（若球停死在中线附近，离得近的去补一脚）
+  // 预判落点在自己半场内迎球（若球停死在中线附近或贴在左右墙边，允许越过常规边距去救球）
   const stuckMid = dual && Math.abs(ball.vx) < 25 && Math.abs(ball.x - mid) < 90 * size &&
     Math.abs(ball.x - body.F.x) <= Math.abs(ball.x - partnerX);
+  const stuckEdge = myTurn && Math.abs(ball.vx) < 60 && (ball.x < minCourt + 28 * size || ball.x > maxCourt - 28 * size);
   const rawLead = ball.x + ball.vx * .26;
-  const lead = stuckMid ? clamp(ball.x, 70, W - 70) : clamp(rawLead, minCourt, maxCourt);
+  const lead = stuckMid ? clamp(ball.x, 70, W - 70) : stuckEdge ? clamp(ball.x, 42, W - 42) : clamp(rawLead, minCourt, maxCourt);
   const ldx = lead - body.F.x;
   const maxV = 680 * speed;
-  const wantV = Math.abs(ldx) < 22 * size ? 0 : clamp(ldx * 4.5 * speed, -maxV, maxV);
+  const dead = (stuckEdge || stuckMid) ? 10 * size : 22 * size;
+  const wantV = Math.abs(ldx) < dead ? 0 : clamp(ldx * 4.5 * speed, -maxV, maxV);
   body.F.vx += (wantV - body.F.vx) * (1 - Math.exp(-7.5 * dt));
   if (Math.abs(body.F.vx) > 250 && st.dustCd <= 0) {
     fx.dust(body.F.x - Math.sign(body.F.vx) * 18 * size, body.floor, 2);
