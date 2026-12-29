@@ -277,6 +277,17 @@ namespace HachiPet
             IntPtr headHit = Desktop.WindowFromPoint(head);
             CheckHit("超半屏时保留首框", mouse.Accepts(head) && headHit == mouse.Handle &&
                 HitLayout.Fits(mouse.Bounds, ClientSize) && !mouse.Accepts(PointToScreen(new Point(10, 10))), headHit);
+            var farLeft = new[] { 12.0, Math.Max(12.0, Height / scale - 160), 120.0, 140.0 };
+            var farRight = new[] { Math.Max(12.0, Width / scale - 132), Math.Max(12.0, Height / scale - 160), 120.0, 140.0 };
+            var highBall = new[] { Math.Max(12.0, Width / scale * 0.5 - 40), 24.0, 80.0, 80.0 };
+            mouse.SetHits(new[] { farRight, farLeft, highBall });
+            Point pLeft = PointToScreen(Pixels(farLeft[0] + 60, farLeft[1] + 70));
+            Point pRight = PointToScreen(Pixels(farRight[0] + 60, farRight[1] + 70));
+            Point pTop = PointToScreen(Pixels(highBall[0] + 40, highBall[1] + 40));
+            Point pMid = PointToScreen(new Point(Width / 2, Height / 2));
+            Check("跨屏独立命中框保留且中间空白穿透",
+                mouse.Accepts(pLeft) && mouse.Accepts(pRight) && mouse.Accepts(pTop) &&
+                !mouse.Accepts(pMid) && BlockingLayer(pMid, BrowserPid) == null);
             mouse.SetHits(new[] { huge });
             bool clear;
             using (var graphics = mouse.CreateGraphics())

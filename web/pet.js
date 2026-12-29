@@ -226,7 +226,7 @@ addEventListener('keydown', e => {
 });
 
 // ---- 小动作 ----
-let skit = null, loading = false, lastAct = '', soon = null;
+let skit = null, loading = false, snackEatLoading = false, lastAct = '', soon = null;
 const acts = () => [...(cfg.doll ? [] : Object.keys(LONG_ACTS)), ...Object.keys(cfg.skits ?? {})];      // 这套皮肤会哪些
 function endSkit() { if (!skit) return; if (skit.close) { skit.close(); fx.clear(); } else for (const n in skit.tex) gl.g.deleteTexture(skit.tex[n]); skit = null; brain.busy = false; }
 // 演一个：to 只对滚圈圈、弹簧步有用；full 只对跳舞有用（跳完整一段）。图用到了才加载，演完就丢，平时不占内存
@@ -238,14 +238,15 @@ async function act(name, to, full, fromSnack = false) {
     soon = { name, to: to ?? (right ? W : 0) }; brain.busy = true; if (gap < need) body.hopTo(body.F.x + (right ? 1 : -1) * (need - gap), 200); wake(); return true;
   }
   const now = cfg, c = cfg.skits[name]; loading = brain.busy = true;
+  if (fromSnack) snackEatLoading = true;
   if (c.pack) {
-    const d = await openDance(gl, now.skin, name, c, full).catch(() => null); loading = false;
-    if (!d || now !== cfg || body.mode !== 'sit' || press || toy.on) { d?.close(); brain.busy = false; return false; }
+    const d = await openDance(gl, now.skin, name, c, full).catch(() => null); loading = false; if (fromSnack) snackEatLoading = false;
+    if (!d || now !== cfg || body.mode !== 'sit' || press || toy.on || laser.on || ball.on || rain.on) { d?.close(); brain.busy = false; return false; }
     skit = d; d.need = Math.max(c.cx, c.w - c.cx) * sS + 4; brain.home = Math.abs(body.F.x - body.wall()) < 24; wake(); return true;
   }
   const pics = [...new Set(SKITS[name].keys.map(k => k[1]))];
-  const tex = await loadPics(gl, now.skin, pics).catch(() => null); loading = false;
-  if (!tex || now !== cfg || body.mode !== 'sit' || press) { if (tex) for (const n in tex) gl.g.deleteTexture(tex[n]); brain.busy = false; return false; }
+  const tex = await loadPics(gl, now.skin, pics).catch(() => null); loading = false; if (fromSnack) snackEatLoading = false;
+  if (!tex || now !== cfg || body.mode !== 'sit' || press || toy.on || laser.on || ball.on || rain.on) { if (tex) for (const n in tex) gl.g.deleteTexture(tex[n]); brain.busy = false; return false; }
   skit = new Skit(name, cfg.skits[name]); skit.tex = tex; skit.need = skit.cfg.bodyW * sS / 2 + 10; skit.fromSnack = fromSnack; brain.home = Math.abs(body.F.x - body.wall()) < 24;      // 本来在墙边的，演完回墙边；你放在中间的就留在中间
    wake(); return true;
 }
@@ -588,7 +589,7 @@ rainCloseBtn?.addEventListener('click', e => { e.stopPropagation(); setRain(fals
 // ---- 一帧 ----
 const ratio = () => body.size / body.dim.nat;
 function sim(dt) {
-  const playing = laser.on || ball.on || rain.on || snack.on || snackEatPending || !!skit?.fromSnack;
+  const playing = laser.on || ball.on || rain.on || snack.on || snackEatPending || snackEatLoading || !!skit?.fromSnack;
   brain.step(dt, body, toy, paw(), playing); if (brain.cheer) { happy = brain.cheer; brain.cheer = 0; if (cfg.doll) { doll.cheer = 2.3; fx.confetti(body.F.x, headTop()); } }
   const speakSkit = name => {
     if (touchT <= 0) return;
@@ -842,7 +843,7 @@ function frame(dt) { for (let left = dt; left > 1e-6; left -= .25) sim(Math.min(
 
 // 省电：画面动多快就画多快。坐着喘气、站着慢慢长一秒最多挪 3 个点，8 帧就看不出断，睡着 6 帧；被逗、在跳、在收回去时满帧
 let prev = performance.now(), raf = 0, timer = 0, manual = false;
-const calm = () => (body.mode === 'sit' && !body.pull && body.planted && !body.wobbly && Math.abs(body.qv) < .05 || body.grow && !body.grow.back && Math.abs(body.grow.v) < 16 && body.jelly < .3) && !toy.on && !laser.on && !ball.on && !rain.on && spicyT <= 0 && laserPounceT <= 0 && laserConfuseT <= 0 && ballKickT <= 0 && ballCheerT <= 0 && !snack.on && !snackEatPending && !bubbleActive && !skit && !fx.lively && happy <= 0 && brain.demoT < 0 && (!buddy || buddy.calm);
+const calm = () => (body.mode === 'sit' && !body.pull && body.planted && !body.wobbly && Math.abs(body.qv) < .05 || body.grow && !body.grow.back && Math.abs(body.grow.v) < 16 && body.jelly < .3) && !toy.on && !laser.on && !ball.on && !rain.on && spicyT <= 0 && laserPounceT <= 0 && laserConfuseT <= 0 && ballKickT <= 0 && ballCheerT <= 0 && !snack.on && !snackEatPending && !snackEatLoading && !bubbleActive && !skit && !fx.lively && happy <= 0 && brain.demoT < 0 && (!buddy || buddy.calm);
 function tick(now) {
   raf = 0; if (manual || document.hidden) return;                                // 熄屏、锁屏、躲起来：一笔都不画
   frame(Math.min(2, Math.max(.001, (now - prev) / 1000))); prev = now;          // 系统有时把定时器压到一秒一两次：时间照真的走，拆成小步算，不然她的钟会越走越慢
