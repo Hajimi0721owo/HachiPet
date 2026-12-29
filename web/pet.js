@@ -219,15 +219,16 @@ function poked(slept) {
   else if (doll.poke(performance.now() / 1000)) { happy = 0; fx.clear(); fx.mark('angry', 48, 20, 1.5, 16); ui.bubble('哼！', '别戳啦', 2.4); return sound.say('pout_a', { gap: 4, force: true }); } else if (doll.faceT <= 0) fx.hearts(2);
   return false;
 }
-function tryDropMount(draggedIsMain, dropY) {
+function tryDropMount(draggedIsMain, dropX, dropY) {
   if (!buddy || ride.on || toy.on || laser.on || ball.on || rain.on) return false;
   const draggedSkin = draggedIsMain ? cfg.skin : buddy.cfg.skin;
   const otherSkin = draggedIsMain ? buddy.cfg.skin : cfg.skin;
   if (!isCatSkin(draggedSkin) || !isDragonSkin(otherSkin)) return false;
   const dragonB = draggedIsMain ? buddy.body : body;
   const catB = draggedIsMain ? body : buddy.body;
-  const cx = catB.mode === 'sit' ? catB.F.x : (catB.H.x + catB.F.x) * .5;
-  if (Math.abs(cx - dragonB.F.x) < 105 * size && dropY < dragonB.floor - dragonB.dim.sitH * .38) {
+  const cx = catB.mode === 'sit' ? catB.F.x : catB.H.x;
+  const dx = Math.min(Math.abs(dropX - dragonB.F.x), Math.abs(cx - dragonB.F.x));
+  if (dx < 110 * size && dropY < dragonB.floor - dragonB.dim.sitH * .35) {
     setRide(true, true);
     return true;
   }
@@ -268,7 +269,7 @@ const up = e => {
     grabBuddy = false;
     document.body.classList.remove('grabbing');
     buddy.onUp(e.type === 'mouseup', body.F.x);
-    if (wasMoved && e.type === 'mouseup') tryDropMount(false, e.clientY ?? mouse.y);
+    if (wasMoved && e.type === 'mouseup') tryDropMount(false, e.clientX ?? mouse.x, e.clientY ?? mouse.y);
     wake(); return;
   }
   if (!press) return;
@@ -284,7 +285,7 @@ const up = e => {
     if (!press.moved || down) brain.tuck();
   }
   press = null; body.release(); document.body.classList.remove('grabbing');
-  if (wasMoved && e.type === 'mouseup') tryDropMount(true, e.clientY ?? mouse.y);
+  if (wasMoved && e.type === 'mouseup') tryDropMount(true, e.clientX ?? mouse.x, e.clientY ?? mouse.y);
   wake();
 };
 addEventListener('mouseup', up);
@@ -478,11 +479,7 @@ function setLaser(v) {
     if (!laser.on) return;
     laser.off(); laserSt = {}; laserPounceT = 0; laserConfuseT = 2.0;
     happy = 0; touchT = 10; brain.home = false;
-    if (body.mode === 'sit' && ride.on) {
-    const rl = ride.catIsMain ? ride.catLook(cfg.tex) : ride.dragonLook(cfg.tex);
-    if (rl && cfg.tex[rl]) return rl;
-  }
-  if (body.mode === 'sit') { body.halt(); body.poke(); }
+    if (body.mode === 'sit') { body.halt(); body.poke(); }
     fx.mark('ask', 46, -2, 1.8, 18);
     if (cfg.doll && !cfg.tex.laser_b) doll.feel('startle', 1.4);
     sound.blip(520, 320, .09, .08);

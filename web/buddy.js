@@ -110,7 +110,6 @@ export class Buddy {
   rects() {
     const b = this.body, c = this.cfg;
     if (this.skit?.on && this.skit.hits) return this.skit.hits(b, this.sS);
-    if (this.rideLook && b.mode === 'sit' && c.tex[this.rideLook]) return this.rideLook;
     if (b.mode === 'sit') {
       const sc = this.asleep ? c.sleep : c.sit, h = (sc.foot - sc.top) * this.sS * b.q, w = sc.bodyW * this.sS;
       return [[b.F.x - w / 2 + b.shear * h * .4, b.F.y - h, w, h]];
