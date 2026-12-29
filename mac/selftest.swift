@@ -28,7 +28,7 @@ import WebKit
         if await js("PET.sound.expected > 0 && PET.sound.loaded === PET.sound.expected") as? Bool == true { break }
     }
     let snd = await js("PET.sound.state+' '+PET.sound.loaded+'/'+PET.sound.expected") as? String ?? "?"
-    let sndOk = await js("PET.sound.expected === 29 && PET.sound.loaded === PET.sound.expected") as? Bool == true
+    let sndOk = await js("PET.sound.expected === 30 && PET.sound.loaded === PET.sound.expected") as? Bool == true
     check("台词齐", sndOk, snd)
     if part == "smoke" {
         let idle = await js("!PET.sound.on && PET.cfg.skin==='anime' && PET.body.mode==='sit'") as? Bool

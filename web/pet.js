@@ -515,14 +515,15 @@ function handleRainCatch(res, catcher) {
     if (b.planted) { b.F.vy = -340; b.F.y -= 1; }
     b.poke(); f.mark('angry', 48, 12, 1.5, 18); f.pow(res.x, res.y, 7, 'bang', 120);
     if (c.doll) d.feel('startle', 1.6);
+    const [pBig, pSmall] = voiceLine(c.meta, 'pepper_a');
     if (isBuddy) {
       catcher.happy = 0;
-      ui.bubble2('好辣！！🌶️', '怎么偷偷混了红辣椒呀！', 2.4);
-      catcher.say('pout_a', { fallback: 'poke_a', gap: 3, force: true });
+      ui.bubble2(pBig, pSmall, 2.8);
+      catcher.say('pepper_a', { fallback: ['pout_a', 'poke_a'], gap: 3, force: true });
     } else {
       happy = 0;
-      ui.bubble('好辣！！🌶️', '怎么偷偷混了红辣椒呀！', 2.4);
-      if (c.meta?.voice !== false) sound.sayFrom(c.meta?.voiceDir, c.meta?.voiceExtra, 'pout_a', { fallback: 'poke_a', gap: 3, force: true });
+      ui.bubble(pBig, pSmall, 2.8);
+      if (c.meta?.voice !== false) sound.sayFrom(c.meta?.voiceDir, c.meta?.voiceExtra, 'pepper_a', { fallback: ['pout_a', 'poke_a'], gap: 3, force: true });
     }
     updateRainHud();
     return;

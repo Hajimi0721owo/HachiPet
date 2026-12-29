@@ -49,7 +49,7 @@ SKITS = {
 VOICE = "done_a done_b long_a hang_a pop_a pop_b panic_a hug_a wake_a poke_a".split()
 VOICE_SKIT = "eat_a bath_a stretch_a spin_a doze_a game_a magic_a blow_a".split()
 VOICE_DOLL = "shy_a pout_a dizzy_a hide_a".split()
-VOICE_BUDDY = "visit_a win_a lose_a cuddle_a laser_a laser_paw_a ball_a".split()
+VOICE_BUDDY = "visit_a win_a lose_a cuddle_a laser_a laser_paw_a ball_a pepper_a".split()
 VOICE_CAT_EXTRA = VOICE_SKIT + VOICE_DOLL + VOICE_BUDDY
 VOICE_EXTRA = {
     "gpt": VOICE_SKIT + VOICE_DOLL + VOICE_BUDDY,
