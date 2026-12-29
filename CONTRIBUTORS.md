@@ -7,3 +7,4 @@
 - [@Jestions-dev](https://github.com/Jestions-dev) · 设计并实现 DeepSeek Harness（DSH）接入方案：新增 `dsh` 来源、host 插件与按会话配对，并完成 Windows 真机验证 · [PR #9](https://github.com/Hajimi0721owo/HachiPet/pull/9)
 - [@Jestions-dev](https://github.com/Jestions-dev) · 为 Linux 添加原生 GTK4 + WebKitGTK 6 外壳、Hooks 3 FIFO 传输和实机验证 · [PR #12](https://github.com/Hajimi0721owo/HachiPet/pull/12)
 - [@yangtaowasd](https://github.com/yangtaowasd) · 提供 Windows 和 Linux 多显示器跨屏拖动方案及相关测试 · [PR #14](https://github.com/Hajimi0721owo/HachiPet/pull/14)
+- [@1186117865zzj-byte](https://github.com/1186117865zzj-byte) · 分享 macOS 上 HachiRead 联动哈基麦的朗读气泡和点击打断方案 · [PR #16](https://github.com/Hajimi0721owo/HachiPet/pull/16)
