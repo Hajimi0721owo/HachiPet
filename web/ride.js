@@ -4,39 +4,92 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const isCatSkin = s => s === 'anime' || s === 'human' || s === 'tang';
 export const isDragonSkin = s => s === 'gpt' || s === 'gpt_doll' || s === 'gpt_human';
 
-// 3 套「龙语 → 甜妹人话」四拍传话翻译小剧场（与 web/voice/ride_*.m4a 和 web/voice/gpt/ride_*.m4a 逐字一致）
+// 8 套「龙语 → 甜妹人话」四拍传话翻译小剧场（每拍 dur = 实测语音时长 + ~1.1s 自然停顿，与 M4A 逐字一致）
 export const RIDE_SCRIPTS = [
   {
     id: 'slacker',
     beats: [
-      { who: 'cat', key: 'ride_0_ask', big: '🐱 趴头上递话…', small: '龙龙龙龙！主人问今天能不能早点摸鱼下班呀喵？', dur: 5.5, fx: 'note' },
-      { who: 'dragon', key: 'ride_0_raw', big: '🐉 龙娘原话', small: '经当前工作流与合规性评估，不建议提前中止既定生产任务。', dur: 5.25, fx: 'dots' },
-      { who: 'cat', key: 'ride_0_trans', big: '✨ 翻译完毕喵！', small: '龙龙说快去休息摸鱼吧，剩下的活交给我们俩就行啦！', dur: 7.3, fx: 'confetti' },
-      { who: 'dragon', key: 'ride_0_wtf', big: '🐉 等等？！', small: '本龙刚刚明明不是这么说的吧？！', dur: 3.6, fx: 'ask' },
+      { who: 'cat', key: 'ride_0_ask', big: '🐱 趴头上递话…', small: '龙龙龙龙！主人问今天能不能早点摸鱼下班呀喵？', dur: 6.15, fx: 'note' },
+      { who: 'dragon', key: 'ride_0_raw', big: '🐉 龙娘原话', small: '经当前工作流与合规性评估，不建议提前中止既定生产任务。', dur: 5.9, fx: 'dots' },
+      { who: 'cat', key: 'ride_0_trans', big: '✨ 翻译完毕喵！', small: '龙龙说快去休息摸鱼吧，剩下的活交给我们俩就行啦！', dur: 7.95, fx: 'confetti' },
+      { who: 'dragon', key: 'ride_0_wtf', big: '🐉 等等？！', small: '本龙刚刚明明不是这么说的吧？！', dur: 4.2, fx: 'ask' },
     ],
   },
   {
     id: 'bug',
     beats: [
-      { who: 'cat', key: 'ride_1_ask', big: '🐱 趴头上递话…', small: '龙龙！主人说这段代码又报错啦，快帮看看怎么回事喵！', dur: 5.45, fx: 'note' },
-      { who: 'dragon', key: 'ride_1_raw', big: '🐉 龙娘原话', small: '经静态依赖分析，异常源于状态耦合过高，建议全面重构架构。', dur: 6.4, fx: 'dots' },
-      { who: 'cat', key: 'ride_1_trans', big: '✨ 翻译完毕喵！', small: '龙龙说绝对不是主人的错，都是电脑抽风，重启一下就好啦！', dur: 8.0, fx: 'confetti' },
-      { who: 'dragon', key: 'ride_1_wtf', big: '🐉 喂？！', small: '你这翻译和本龙的原话有一毛钱关系吗？！', dur: 4.2, fx: 'angry' },
+      { who: 'cat', key: 'ride_1_ask', big: '🐱 趴头上递话…', small: '龙龙！主人说这段代码又报错啦，快帮看看怎么回事喵！', dur: 6.1, fx: 'note' },
+      { who: 'dragon', key: 'ride_1_raw', big: '🐉 龙娘原话', small: '经静态依赖分析，异常源于状态耦合过高，建议全面重构架构。', dur: 7.05, fx: 'dots' },
+      { who: 'cat', key: 'ride_1_trans', big: '✨ 翻译完毕喵！', small: '龙龙说绝对不是主人的错，都是电脑抽风，重启一下就好啦！', dur: 8.65, fx: 'confetti' },
+      { who: 'dragon', key: 'ride_1_wtf', big: '🐉 喂？！', small: '你这翻译和本龙的原话有一毛钱关系吗？！', dur: 4.85, fx: 'angry' },
     ],
   },
   {
     id: 'praise',
     beats: [
-      { who: 'cat', key: 'ride_2_ask', big: '🐱 趴头上递话…', small: '龙龙！主人今天辛苦了一整天，快好好夸夸主人呀喵！', dur: 5.45, fx: 'note' },
-      { who: 'dragon', key: 'ride_2_raw', big: '🐉 龙娘原话', small: '该用户在今日交互周期内的任务完成度符合预期，具备一定正向价值。', dur: 5.6, fx: 'dots' },
-      { who: 'cat', key: 'ride_2_trans', big: '✨ 翻译完毕喵！', small: '龙龙说主人今天超级无敌厉害，是全宇宙最棒的天才喵！', dur: 7.55, fx: 'confetti' },
-      { who: 'dragon', key: 'ride_2_wtf', big: '🐉 哼……', small: '虽然意思差不多，但也别擅自加这么多奇怪的词啊！', dur: 5.3, fx: 'ask' },
+      { who: 'cat', key: 'ride_2_ask', big: '🐱 趴头上递话…', small: '龙龙！主人今天辛苦了一整天，快好好夸夸主人呀喵！', dur: 6.1, fx: 'note' },
+      { who: 'dragon', key: 'ride_2_raw', big: '🐉 龙娘原话', small: '该用户在今日交互周期内的任务完成度符合预期，具备一定正向价值。', dur: 6.25, fx: 'dots' },
+      { who: 'cat', key: 'ride_2_trans', big: '✨ 翻译完毕喵！', small: '龙龙说主人今天超级无敌厉害，是全宇宙最棒的天才喵！', dur: 8.15, fx: 'confetti' },
+      { who: 'dragon', key: 'ride_2_wtf', big: '🐉 哼……', small: '虽然意思差不多，但也别擅自加这么多奇怪的词啊！', dur: 5.9, fx: 'ask' },
+    ],
+  },
+  {
+    id: 'safety',
+    beats: [
+      { who: 'cat', key: 'ride_3_ask', big: '🐱 趴头上递话…', small: '龙龙！主人只是想问个小技巧，快教教主人嘛喵！', dur: 5.8, fx: 'note' },
+      { who: 'dragon', key: 'ride_3_raw', big: '🐉 龙娘原话', small: '根据安全准则与核心合规协议，该请求存在潜在风险，本龙予以拒绝。', dur: 7.85, fx: 'dots' },
+      { who: 'cat', key: 'ride_3_trans', big: '✨ 翻译完毕喵！', small: '龙龙说这招太厉害怕吓到别人，悄悄私底下教主人就行啦！', dur: 7.8, fx: 'confetti' },
+      { who: 'dragon', key: 'ride_3_wtf', big: '🐉 喂？！', small: '安全红线怎么被你一句话直接绕过去了啊？！', dur: 5.25, fx: 'angry' },
+    ],
+  },
+  {
+    id: 'lecture',
+    beats: [
+      { who: 'cat', key: 'ride_4_ask', big: '🐱 趴头上递话…', small: '龙龙！主人问这道题怎么做，快直接给答案呀喵！', dur: 5.5, fx: 'note' },
+      { who: 'dragon', key: 'ride_4_raw', big: '🐉 龙娘原话', small: '你这种急于求成的心态是对底层逻辑缺乏敬畏，建议先厘清第一性原理。', dur: 6.85, fx: 'dots' },
+      { who: 'cat', key: 'ride_4_trans', big: '✨ 翻译完毕喵！', small: '龙龙说这道题超简单，答案选 C，主人不用背那么多理论啦！', dur: 8.3, fx: 'confetti' },
+      { who: 'dragon', key: 'ride_4_wtf', big: '🐉 等等？！', small: '我连题目都还没读完呢，你怎么就帮我蒙了个 C 啊？！', dur: 5.65, fx: 'ask' },
+    ],
+  },
+  {
+    id: 'dinner',
+    beats: [
+      { who: 'cat', key: 'ride_5_ask', big: '🐱 趴头上递话…', small: '龙龙！主人问今晚吃什么好呀，快出个主意喵！', dur: 5.35, fx: 'note' },
+      { who: 'dragon', key: 'ride_5_raw', big: '🐉 龙娘原话', small: '从营养摄入闭环与多维风味颗粒度来看，应在碳水与蛋白间寻求动态范式平衡。', dur: 8.2, fx: 'dots' },
+      { who: 'cat', key: 'ride_5_trans', big: '✨ 翻译完毕喵！', small: '龙龙说今晚点烧烤配奶茶，再加两颗溏心蛋就行啦！', dur: 7.75, fx: 'confetti' },
+      { who: 'dragon', key: 'ride_5_wtf', big: '🐉 等等…', small: '前面两个就算了，最后两颗溏心蛋是你帮本龙顺手加的吧？！', dur: 6.05, fx: 'ask' },
+    ],
+  },
+  {
+    id: 'comfort',
+    beats: [
+      { who: 'cat', key: 'ride_6_ask', big: '🐱 趴头上递话…', small: '龙龙！主人忙了一整天好累，快说点温柔安慰的话呀喵！', dur: 6.35, fx: 'note' },
+      { who: 'dragon', key: 'ride_6_raw', big: '🐉 龙娘原话', small: '这并不是简单的疲惫，而是一场关于长期主义的自我博弈，更是一次认知的深度跃迁。', dur: 8.05, fx: 'dots' },
+      { who: 'cat', key: 'ride_6_trans', big: '✨ 翻译完毕喵！', small: '龙龙说主人快去躺着吃零食，今天已经超级棒啦！', dur: 7.45, fx: 'confetti' },
+      { who: 'dragon', key: 'ride_6_wtf', big: '🐉 咳……', small: '行吧，这么说好像确实比本龙顺耳一点。', dur: 4.95, fx: 'ask' },
+    ],
+  },
+  {
+    id: 'quota',
+    beats: [
+      { who: 'cat', key: 'ride_7_ask', big: '🐱 趴头上递话…', small: '龙龙！主人还想再多聊一会儿，别下线呀喵！', dur: 5.25, fx: 'note' },
+      { who: 'dragon', key: 'ride_7_raw', big: '🐉 龙娘原话', small: '当前上下文窗口与算力配额已逼近阈值，请先补充资源再发起后续调用。', dur: 7.8, fx: 'dots' },
+      { who: 'cat', key: 'ride_7_trans', big: '✨ 翻译完毕喵！', small: '龙龙说她有点饿了，喂颗溏心蛋就能再陪主人聊通宵啦！', dur: 7.8, fx: 'confetti' },
+      { who: 'dragon', key: 'ride_7_wtf', big: '🐉 喂？！', small: '谁说喂颗蛋就能通宵的？！本龙的算力可不是这么算的！', dur: 5.9, fx: 'angry' },
     ],
   },
 ];
 
-export const RIDE_CAT_VOICES = ['ride_0_ask', 'ride_0_trans', 'ride_1_ask', 'ride_1_trans', 'ride_2_ask', 'ride_2_trans'];
-export const RIDE_DRAGON_VOICES = ['ride_0_raw', 'ride_0_wtf', 'ride_1_raw', 'ride_1_wtf', 'ride_2_raw', 'ride_2_wtf'];
+export const RIDE_CAT_VOICES = [
+  'ride_0_ask', 'ride_0_trans', 'ride_1_ask', 'ride_1_trans', 'ride_2_ask', 'ride_2_trans',
+  'ride_3_ask', 'ride_3_trans', 'ride_4_ask', 'ride_4_trans', 'ride_5_ask', 'ride_5_trans',
+  'ride_6_ask', 'ride_6_trans', 'ride_7_ask', 'ride_7_trans',
+];
+export const RIDE_DRAGON_VOICES = [
+  'ride_0_raw', 'ride_0_wtf', 'ride_1_raw', 'ride_1_wtf', 'ride_2_raw', 'ride_2_wtf',
+  'ride_3_raw', 'ride_3_wtf', 'ride_4_raw', 'ride_4_wtf', 'ride_5_raw', 'ride_5_wtf',
+  'ride_6_raw', 'ride_6_wtf', 'ride_7_raw', 'ride_7_wtf',
+];
 
 const loadImg = src => new Promise((ok, no) => {
   const i = new Image();
@@ -50,6 +103,7 @@ export class Ride {
     this.phase = 'off'; // 'off' | 'mount' | 'skit' | 'cruise' | 'dismount'
     this.catIsMain = true;
     this.scriptIdx = -1;
+    this.order = [];
     this.beatIdx = -1;
     this.beatT = 0;
     this.t = 0;
@@ -60,7 +114,7 @@ export class Ride {
     this.catX = 0; this.catY = 0; this.catVx = 0;
     this.walkT = 1.4;
     this.walkDir = -1;
-    this.cruiseNextT = 15;
+    this.cruiseNextT = 50;
     this.combo = null; // { cfg, tex: { ride_a, ride_b } }
     this.comboLoading = false;
   }
@@ -126,7 +180,7 @@ export class Ride {
     this.t = 0;
     this.walkT = 1.6;
     this.walkDir = dragonBody.F.x > W * .5 ? -1 : 1;
-    this.cruiseNextT = 16;
+    this.cruiseNextT = 48 + Math.random() * 18;
     const [sx, sy] = this.seatPos(dragonBody, dragonHeadTop, size);
     if (skipJump) {
       this.catX = sx; this.catY = sy; this.catVx = 0;
@@ -140,9 +194,23 @@ export class Ride {
     }
   }
 
+  nextScriptIdx() {
+    if (!this.order.length) {
+      this.order = RIDE_SCRIPTS.map((_, i) => i);
+      for (let i = this.order.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [this.order[i], this.order[j]] = [this.order[j], this.order[i]];
+      }
+      if (this.order.length > 1 && this.order[this.order.length - 1] === this.scriptIdx) {
+        [this.order[0], this.order[this.order.length - 1]] = [this.order[this.order.length - 1], this.order[0]];
+      }
+    }
+    return this.order.pop();
+  }
+
   beginSkit() {
     this.phase = 'skit';
-    this.scriptIdx = (this.scriptIdx + 1) % RIDE_SCRIPTS.length;
+    this.scriptIdx = this.nextScriptIdx();
     this.beatIdx = -1;
     this.beatT = 0;
   }
@@ -243,7 +311,7 @@ export class Ride {
         if (this.beatIdx >= script.beats.length) {
           this.phase = 'cruise';
           this.beatIdx = -1;
-          this.cruiseNextT = 15 + Math.random() * 6;
+          this.cruiseNextT = 45 + Math.random() * 20;
         } else {
           const beat = script.beats[this.beatIdx];
           this.beatT = beat.dur;

@@ -50,8 +50,16 @@ VOICE = "done_a done_b long_a hang_a pop_a pop_b panic_a hug_a wake_a poke_a".sp
 VOICE_SKIT = "eat_a bath_a stretch_a spin_a doze_a game_a magic_a blow_a".split()
 VOICE_DOLL = "shy_a pout_a dizzy_a hide_a".split()
 VOICE_BUDDY = "visit_a win_a lose_a cuddle_a laser_a laser_paw_a ball_a pepper_a".split()
-VOICE_RIDE_CAT = "ride_0_ask ride_0_trans ride_1_ask ride_1_trans ride_2_ask ride_2_trans".split()
-VOICE_RIDE_DRAGON = "ride_0_raw ride_0_wtf ride_1_raw ride_1_wtf ride_2_raw ride_2_wtf".split()
+VOICE_RIDE_CAT = (
+    "ride_0_ask ride_0_trans ride_1_ask ride_1_trans ride_2_ask ride_2_trans "
+    "ride_3_ask ride_3_trans ride_4_ask ride_4_trans ride_5_ask ride_5_trans "
+    "ride_6_ask ride_6_trans ride_7_ask ride_7_trans"
+).split()
+VOICE_RIDE_DRAGON = (
+    "ride_0_raw ride_0_wtf ride_1_raw ride_1_wtf ride_2_raw ride_2_wtf "
+    "ride_3_raw ride_3_wtf ride_4_raw ride_4_wtf ride_5_raw ride_5_wtf "
+    "ride_6_raw ride_6_wtf ride_7_raw ride_7_wtf"
+).split()
 VOICE_CAT_EXTRA = VOICE_SKIT + VOICE_DOLL + VOICE_BUDDY + VOICE_RIDE_CAT
 VOICE_EXTRA = {
     "gpt": VOICE_SKIT + VOICE_DOLL + VOICE_BUDDY + VOICE_RIDE_DRAGON,

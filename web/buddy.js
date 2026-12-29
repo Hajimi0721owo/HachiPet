@@ -415,7 +415,7 @@ export class Buddy {
       }
       this.socialT -= dt;
       if (this.socialT <= 0 && !mainBusy && mainBody.mode === 'sit' && mainBody.planted && dist < 165 * this.size) {
-        this.socialT = 26 + Math.random() * 20;
+        this.socialT = 42 + Math.random() * 24;
         this.happy = 2.4; b.poke(); this.fx.hearts(3);
         const mLines = voiceLine(mainCfg.meta, 'cuddle_a');
         const bLines = voiceLine(this.cfg.meta, 'cuddle_a');

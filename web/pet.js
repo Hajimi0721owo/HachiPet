@@ -852,7 +852,7 @@ function sim(dt) {
         const b = ev.beat;
         touchT = 18;
         if (b.who === 'cat') {
-          p.catBubble(b.big, b.small, b.dur + .35);
+          p.catBubble(b.big, b.small, Math.max(2.6, b.dur - .25));
           sound.sayFrom('voice', p.catCfg.meta?.voiceExtra, b.key, { force: true, gap: 1 });
           if (b.fx === 'note') p.catFx.note();
           else if (b.fx === 'confetti') {
@@ -861,7 +861,7 @@ function sim(dt) {
             p.dragonBody.poke();
           }
         } else {
-          p.dragonBubble(b.big, b.small, b.dur + .35);
+          p.dragonBubble(b.big, b.small, Math.max(2.6, b.dur - .25));
           sound.sayFrom('voice/gpt', p.dragonCfg.meta?.voiceExtra, b.key, { force: true, gap: 1 });
           if (b.fx === 'dots') p.dragonFx.mark('dots', 48, 8, 1.4, 15);
           else if (b.fx === 'ask') { p.dragonFx.mark('ask', 48, -2, 1.8, 18); p.dragonBody.poke(); }
