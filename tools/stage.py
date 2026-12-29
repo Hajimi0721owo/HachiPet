@@ -55,9 +55,8 @@ VOICE_EXTRA = {
     "gpt": VOICE_SKIT + VOICE_DOLL + VOICE_BUDDY,
     "fish": VOICE_SKIT + VOICE_BUDDY,
 }
-POSES = "hang noodle_free noodle_held noodle_panic noodle_reach noodle_work sit sit_happy sit_hug sit_sleep toy_fish".split()
-HUMAN = "dizzy held_a held_b hide lazy_a lazy_b pout reach shy sit sit_blink sit_happy sit_hug sit_sleep stand startle toy_fish work_a work_b".split()      # 人形不变长，没有长条图
-SPICY_SKINS = {"gpt", "fish"}
+POSES = "hang noodle_free noodle_held noodle_panic noodle_reach noodle_work sit sit_happy sit_hug sit_sleep spicy_a spicy_b toy_fish".split()
+HUMAN = "dizzy held_a held_b hide lazy_a lazy_b pout reach shy sit sit_blink sit_happy sit_hug sit_sleep spicy_a spicy_b stand startle toy_fish work_a work_b".split()      # 人形不变长，没有长条图
 DOCUMENTS = [
     "LICENSE", "VOICE_LICENSE.md", "ARTWORK_LICENSE.md", "LICENSES/CC-BY-NC-SA-4.0.txt",
     "AGENTS.md", "CHANGELOG.md", "WAIT_AI.txt", "GUIDE.md", "PAIRING.md", "tools/hachipet_hook.py", "tools/hook_config.py",
@@ -124,8 +123,6 @@ def stage_files(target):
         assets.extend(f"voice/{voice_char}/{name}.m4a" for name in VOICE + VOICE_EXTRA[voice_char])
     for skin in SKITS:
         poses = HUMAN if skin in ("human", "gpt_doll", "gpt_human") else POSES + (["sit_blink"] if skin != "tang" else [])
-        if skin in SPICY_SKINS:
-            poses = poses + ["spicy_a", "spicy_b"]
         info = f"art/{skin}/art.json"
         cfg = json.loads(checked_file(WEB, info).read_text(encoding="utf-8"))
         if sorted(cfg["images"]) != sorted(poses):

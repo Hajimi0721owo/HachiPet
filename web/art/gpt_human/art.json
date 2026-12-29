@@ -64,7 +64,9 @@
   "startle",
   "toy_fish",
   "work_a",
-  "work_b"
+  "work_b",
+  "spicy_a",
+  "spicy_b"
  ],
  "headRatio": 1.2415,
  "side": 723.3,
@@ -316,6 +318,22 @@
    "top": 34.8,
    "foot": 1522.1,
    "bodyW": 1149.7
+  },
+  "spicy_a": {
+   "w": 1254.0,
+   "h": 1254.0,
+   "cx": 629.0,
+   "top": 28.0,
+   "foot": 1228.0,
+   "bodyW": 1074.0
+  },
+  "spicy_b": {
+   "w": 1254.0,
+   "h": 1254.0,
+   "cx": 626.0,
+   "top": 28.0,
+   "foot": 1228.0,
+   "bodyW": 1076.0
   }
  },
  "spots": {

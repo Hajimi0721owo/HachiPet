@@ -182,6 +182,8 @@ review-*.txt
 !/web/art/human/sit_happy.png
 !/web/art/human/sit_hug.png
 !/web/art/human/sit_sleep.png
+!/web/art/human/spicy_a.png
+!/web/art/human/spicy_b.png
 !/web/art/human/spin_a.png
 !/web/art/human/spin_b.png
 !/web/art/human/spin_c.png
@@ -207,6 +209,8 @@ review-*.txt
 !/web/art/anime/sit_happy.png
 !/web/art/anime/sit_hug.png
 !/web/art/anime/sit_sleep.png
+!/web/art/anime/spicy_a.png
+!/web/art/anime/spicy_b.png
 !/web/art/anime/toy_fish.png
 !/web/art/tang/hang.png
 !/web/art/tang/noodle_free.png
@@ -218,6 +222,8 @@ review-*.txt
 !/web/art/tang/sit_happy.png
 !/web/art/tang/sit_hug.png
 !/web/art/tang/sit_sleep.png
+!/web/art/tang/spicy_a.png
+!/web/art/tang/spicy_b.png
 !/web/art/tang/toy_fish.png
 !/web/art/gpt/bath_a.png
 !/web/art/gpt/bath_b.png
@@ -264,6 +270,8 @@ review-*.txt
 !/web/art/gpt_doll/sit_happy.png
 !/web/art/gpt_doll/sit_hug.png
 !/web/art/gpt_doll/sit_sleep.png
+!/web/art/gpt_doll/spicy_a.png
+!/web/art/gpt_doll/spicy_b.png
 !/web/art/gpt_doll/spin_a.png
 !/web/art/gpt_doll/spin_b.png
 !/web/art/gpt_doll/spin_c.png
@@ -299,6 +307,8 @@ review-*.txt
 !/web/art/gpt_human/sit_happy.png
 !/web/art/gpt_human/sit_hug.png
 !/web/art/gpt_human/sit_sleep.png
+!/web/art/gpt_human/spicy_a.png
+!/web/art/gpt_human/spicy_b.png
 !/web/art/gpt_human/spin_a.png
 !/web/art/gpt_human/spin_b.png
 !/web/art/gpt_human/spin_c.png

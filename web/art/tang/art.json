@@ -71,7 +71,9 @@
   "sit_happy",
   "sit_hug",
   "sit_sleep",
-  "toy_fish"
+  "toy_fish",
+  "spicy_a",
+  "spicy_b"
  ],
  "headRatio": 1.91,
  "fur": true,
@@ -88,6 +90,24 @@
    "low": 666,
    "sit": 462,
    "images": []
+  }
+ },
+ "poses": {
+  "spicy_a": {
+   "w": 1254,
+   "h": 1254,
+   "cx": 621.5,
+   "top": 16.0,
+   "foot": 1224.0,
+   "bodyW": 1195.0
+  },
+  "spicy_b": {
+   "w": 1254,
+   "h": 1254,
+   "cx": 622.0,
+   "top": 16.0,
+   "foot": 1224.0,
+   "bodyW": 1196.0
   }
  }
 }
