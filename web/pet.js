@@ -25,6 +25,7 @@ let size = store.get('size') || 1, best = store.get('best'), snackBest = store.g
 let time = 0, happy = 0, blink = 3, tagT = 0, rec = 0, press = null, mouse = { x: -999, y: -999 }, see = false, touchT = 0, near = false;
 let grabSnack = false, snackHopT = 0, snackStreak = 0, snackEatAt = 0, snackEatPending = false;
 let spicyT = 0, spicyHopCd = 0, spicyFxCd = 0;
+let laserPounceT = 0, laserConfuseT = 0;
 const laser = new Laser(), ball = new Ball(size), rain = new SnackRain(size); let laserSt = {}, ballSt = {}, rainSt = {}, rainMainTarget = null, grabBall = false;
 const rainStatEl = document.getElementById('rainStat'), rainAutoBtn = document.getElementById('rainAutoBtn'), rainPepperBtn = document.getElementById('rainPepperBtn'), rainCloseBtn = document.getElementById('rainCloseBtn'), rainPopsEl = document.getElementById('rainPops');
 let buddy = null, buddySwap = 0, grabBuddy = false, snackWinsMain = 0, snackWinsBuddy = 0;
@@ -372,7 +373,7 @@ function setLaser(v) {
     toy.on = false; ball.off(); grabBall = false; snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false; if (rain.on) closeRainSilent();
     if (body.act) body.sitDown();
     brain.wake(); brain.rest = 0; brain.hug = 0; brain.home = false;
-    laserSt = {};
+    laserSt = {}; laserPounceT = 0; laserConfuseT = 0;
     laser.show(mouse.x < 0 ? W / 2 : mouse.x, mouse.y < 0 ? H * .65 : mouse.y);
     touchT = 14; happy = 1;
     sound.blip(980, 1480, .06, .08);
@@ -380,11 +381,11 @@ function setLaser(v) {
     state(); wake();
   } else {
     if (!laser.on) return;
-    laser.off(); laserSt = {};
+    laser.off(); laserSt = {}; laserPounceT = 0; laserConfuseT = 2.0;
     happy = 0; touchT = 10; brain.home = false;
     if (body.mode === 'sit') { body.halt(); body.poke(); }
     fx.mark('ask', 46, -2, 1.8, 18);
-    if (cfg.doll) doll.feel('startle', 1.4);
+    if (cfg.doll && !cfg.tex.laser_b) doll.feel('startle', 1.4);
     sound.blip(520, 320, .09, .08);
     const [big, small] = voiceLine(cfg.meta, 'laser_a');
     ui.bubble(big, small, 3.0);
@@ -397,7 +398,7 @@ function setBall(v) {
   if (v) {
     sound.init(); endSkit();
     if (soon) { soon = null; brain.busy = false; }
-    toy.on = false; laser.off(); snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false; if (rain.on) closeRainSilent();
+    toy.on = false; laser.off(); laserPounceT = 0; laserConfuseT = 0; snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false; if (rain.on) closeRainSilent();
     if (body.act) body.sitDown();
     brain.wake(); brain.rest = 0; brain.hug = 0; brain.home = false;
     ballSt = {}; grabBall = false;
@@ -472,7 +473,7 @@ function setRain(v) {
   if (v) {
     sound.init(); endSkit();
     if (soon) { soon = null; brain.busy = false; }
-    toy.on = false; laser.off(); ball.off(); grabBall = false; snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false;
+    toy.on = false; laser.off(); laserPounceT = 0; laserConfuseT = 0; ball.off(); grabBall = false; snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false;
     if (body.act) body.sitDown();
     brain.wake(); brain.rest = 0; brain.hug = 0; brain.home = false;
     rainSt = {}; rainMainTarget = null;
@@ -594,14 +595,21 @@ function sim(dt) {
       chaseLaser(dt, body, fx, size, laser, laserSt, {
         speed: 1, partnerX: buddy?.body.F.x,
         onSkid: () => sound.blip(700, 380, .06, .06, 'triangle'),
-        onPawHit: () => sound.pop(),
+        onPounce: () => { laserPounceT = .62; laserConfuseT = 0; fx.pow(body.F.x, body.F.y - body.dim.sitH * .85, 5, 'star', 105); },
+        onPawHit: () => { laserPounceT = .55; laserConfuseT = 0; sound.pop(); },
         onEmptyPaw: () => {
+          laserPounceT = 0; laserConfuseT = 2.1;
           const [big, small] = voiceLine(cfg.meta, 'laser_paw_a');
           ui.bubble(big, small, 2.8);
           if (cfg.meta?.voice !== false) sound.sayFrom(cfg.meta?.voiceDir, cfg.meta?.voiceExtra, 'laser_paw_a', { fallback: 'laser_a', gap: 4 });
         },
       });
     }
+  }
+  if (laserPounceT > 0) laserPounceT = Math.max(0, laserPounceT - dt);
+  if (laserConfuseT > 0) {
+    laserConfuseT = Math.max(0, laserConfuseT - dt);
+    if (press || (laser.on && Math.abs(body.F.vx) > 160)) laserConfuseT = 0;
   }
   if (ball.on) {
     for (const ev of ball.step(dt, W, body.floor)) {
@@ -711,6 +719,10 @@ function look() {
     if (cfg.tex.spicy_a && cfg.tex.spicy_b) return Math.floor(time / .13) % 2 ? 'spicy_b' : 'spicy_a';
     if (cfg.tex.startle) return 'startle';
   }
+  if (body.mode === 'sit') {
+    if (laserConfuseT > 0 && cfg.tex.laser_b) return 'laser_b';
+    if ((laserPounceT > 0 || (laser.on && !press)) && cfg.tex.laser_a) return 'laser_a';
+  }
   if (cfg.doll) return doll.look(body, brain, { happy, blink, time });
   if (body.mode === 'sit') return brain.hug > 0 ? 'sit_hug' : brain.asleep ? 'sit_sleep' : body.pull || happy > 0 ? 'sit_happy' : blink < 0 && cfg.tex.sit_blink ? 'sit_blink' : 'sit';     // 糖猫不眨眼：两条横线就是她的眼睛
   if (body.grow) return body.grow.back ? 'noodle_free' : body.grow.track.hanging(body.grow.L) ? 'hang' : brain.live === null && brain.demoT < 0 ? 'noodle_free' : 'noodle_work';                      // 没活干、偷偷长的时候不戴眼镜
@@ -728,7 +740,9 @@ function draw() {
   const aim = snack.aiming ? snack.previewDots(W, body.floor) : { dots: [], tip: null };
   const las = laser.on ? laser.rows(size) : [];
   const sit = body.mode === 'sit', wide = sit ? c.bodyW * sS * 1.05 : body.act ? body.act.wide : cfg.noodle.bodyW * sN * 2;
-  const rock = spicyT > 0 ? Math.sin(time * 52) * .095 : (cfg.doll ? doll.rock : 0);
+  const laserLean = laserConfuseT > 0 ? Math.sin(time * 8.5) * .085
+    : laser.on && !press ? Math.max(-.14, Math.min(.14, (laser.x - body.F.x) / 420 + body.F.vx / 4800)) : 0;
+  const rock = spicyT > 0 ? Math.sin(time * 52) * .095 : laserLean || (cfg.doll ? doll.rock : 0);
   const seat = sit ? sitRows(body, skit?.layers ? cfg.sit : c, sS, time, rock) : null, dance = sit && skit?.on && skit.layers?.(body, sS, seat, cfg.tex.sit);
   const mesh = dance ? dance.map(l => l[0]) : sit ? [seat] : cfg.doll ? [dollMesh(body, l === 'reach' ? cfg.reach : cfg.noodle, sN)] : noodleMesh(body, l === 'hang' ? cfg.hang : l === 'noodle_reach' ? cfg.reach : cfg.noodle, sN, cfg.fur), sh = shadowRows(body, wide, dance ? skit.lift(sS) : 0);
   const zs = l === 'sit_sleep' ? zRows(body.F.x + cfg.sit.bodyW * sS * .3, body.F.y - (cfg.sleep.foot - cfg.sleep.top) * sS + 2, time) : [];
@@ -802,7 +816,7 @@ function frame(dt) { for (let left = dt; left > 1e-6; left -= .25) sim(Math.min(
 
 // 省电：画面动多快就画多快。坐着喘气、站着慢慢长一秒最多挪 3 个点，8 帧就看不出断，睡着 6 帧；被逗、在跳、在收回去时满帧
 let prev = performance.now(), raf = 0, timer = 0, manual = false;
-const calm = () => (body.mode === 'sit' && !body.pull && body.planted && !body.wobbly && Math.abs(body.qv) < .05 || body.grow && !body.grow.back && Math.abs(body.grow.v) < 16 && body.jelly < .3) && !toy.on && !laser.on && !ball.on && !rain.on && spicyT <= 0 && !snack.on && !snackEatPending && !bubbleActive && !skit && !fx.lively && happy <= 0 && brain.demoT < 0 && (!buddy || buddy.calm);
+const calm = () => (body.mode === 'sit' && !body.pull && body.planted && !body.wobbly && Math.abs(body.qv) < .05 || body.grow && !body.grow.back && Math.abs(body.grow.v) < 16 && body.jelly < .3) && !toy.on && !laser.on && !ball.on && !rain.on && spicyT <= 0 && laserPounceT <= 0 && laserConfuseT <= 0 && !snack.on && !snackEatPending && !bubbleActive && !skit && !fx.lively && happy <= 0 && brain.demoT < 0 && (!buddy || buddy.calm);
 function tick(now) {
   raf = 0; if (manual || document.hidden) return;                                // 熄屏、锁屏、躲起来：一笔都不画
   frame(Math.min(2, Math.max(.001, (now - prev) / 1000))); prev = now;          // 系统有时把定时器压到一秒一两次：时间照真的走，拆成小步算，不然她的钟会越走越慢
@@ -820,6 +834,7 @@ async function skin(v) {
   sound.cancelInteraction();
   const n = ++swap, c = await loadSkin(gl, v); if (n !== swap) return dropSkin(gl, c);       // 连点两下只认最后一次
   endSkit();
+  spicyT = 0; laserPounceT = 0; laserConfuseT = 0;
   snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false; snackWinsMain = snackWinsBuddy = 0; bubbleActive = false; bubbleScore = 0; bubbleTagT = 0;
   if (soon) {
     soon = null;
@@ -870,7 +885,7 @@ window.PET = {
   },
   agents(l) { brain.agents(l, Date.now() / 1000); }, pointer(x, y) { mouse = { x, y }; if (grabSnack) snack.moveAim(x, y, W, body.floor); if (grabBall) ball.drag(x, y, performance.now(), W, body.floor); if (laser.on) laser.move(x, y); if (rain.on) { rain.movePointer(x, y, .016, W, H); document.body.classList.toggle('rain-sky', rain.inSky(x, y, W, H)); } if (toy.on || laser.on || rain.on || grabSnack || grabBall || fx.soapy || buddy?.fx.soapy || (body.grow && see)) wake(); },
   setSize(v) { size = v; store.set('size', v); build(); state(); wake(); }, home() { if (body.mode === 'sit') { body.halt(); body.F.x = body.wall(W); body.F.y = H - 6; } buddy?.homeBeside(body.F.x); wake(); }, skin, buddy: setBuddy,
-  toy(v) { if (v) { sound.init(); laser.off(); ball.off(); grabBall = false; if (rain.on) closeRainSilent(); snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false; toy.show(mouse.x < 0 ? W / 2 : mouse.x, mouse.y < 0 ? H / 2 : mouse.y); brain.rest = 0; } else toy.on = false; state(); wake(); },
+  toy(v) { if (v) { sound.init(); laser.off(); laserPounceT = 0; laserConfuseT = 0; ball.off(); grabBall = false; if (rain.on) closeRainSilent(); snack.clear(); grabSnack = false; snackEatAt = 0; snackEatPending = false; toy.show(mouse.x < 0 ? W / 2 : mouse.x, mouse.y < 0 ? H / 2 : mouse.y); brain.rest = 0; } else toy.on = false; state(); wake(); },
   laser: setLaser, get laserNow() { return laser; },
   ball: setBall, get ballNow() { return ball; },
   rain: setRain, get rainNow() { return rain; },

@@ -27,6 +27,7 @@ export class Buddy {
     this.eatAt = 0; this.eatPending = false;
     this.snackHopT = 0; this.toyHopT = 0; this.laserSt = {}; this.ballSt = {}; this.rainSt = {};
     this.spicyT = 0; this.spicyHopCd = 0; this.spicyFxCd = 0;
+    this.laserPounceT = 0; this.laserConfuseT = 0; this.laserOnNow = false; this.laserX = 0;
     this.wanderT = 7 + Math.random() * 7; this.socialT = 14 + Math.random() * 10;
     this.touchT = 6; this.loveT = 0; this.hops = 0; this.dead = false;
     this.buildBody(size, W, H, mainX);
@@ -45,7 +46,7 @@ export class Buddy {
   get calm() {
     const b = this.body;
     return b.mode === 'sit' && !b.pull && b.planted && !b.wobbly && Math.abs(b.qv) < .05 &&
-      !this.skit && !this.eatPending && !this.fx.lively && this.happy <= 0 && this.hug <= 0 && this.spicyT <= 0;
+      !this.skit && !this.eatPending && !this.fx.lively && this.happy <= 0 && this.hug <= 0 && this.spicyT <= 0 && this.laserPounceT <= 0 && this.laserConfuseT <= 0;
   }
 
   buildBody(size, W, H, mainX) {
@@ -236,11 +237,11 @@ export class Buddy {
   }
 
   onLaserOff() {
-    this.laserSt = {};
+    this.laserSt = {}; this.laserPounceT = 0; this.laserConfuseT = 2.0; this.laserOnNow = false;
     this.happy = 0; this.touchT = 8;
     if (this.body.mode === 'sit') { this.body.halt(); this.body.poke(); }
     this.fx.mark('ask', 46, -2, 1.8, 18);
-    if (this.cfg.doll) this.doll.feel('startle', 1.4);
+    if (this.cfg.doll && !this.cfg.tex.laser_b) this.doll.feel('startle', 1.4);
     const [big, small] = voiceLine(this.cfg.meta, 'laser_a');
     ui.bubble2(big, small, 3.0);
     this.say('laser_a', { fallback: ['poke_a', 'wake_a'], gap: 2, queue: true });
@@ -316,13 +317,17 @@ export class Buddy {
     }
 
     this.stepToy(dt, toy);
+    this.laserOnNow = !!laser?.on;
+    if (laser?.on) this.laserX = laser.x;
     if (laser?.on && !this.press && !this.skit) {
       this.happy = Math.max(this.happy, .25);
       chaseLaser(dt, b, this.fx, this.size, laser, this.laserSt, {
         speed: 1.07, partnerX: mainBody.F.x,
         onSkid: () => sound.blip(640, 360, .055, .05, 'triangle'),
-        onPawHit: () => sound.pop(),
+        onPounce: () => { this.laserPounceT = .62; this.laserConfuseT = 0; this.fx.pow(b.F.x, b.F.y - b.dim.sitH * .85, 5, 'star', 105); },
+        onPawHit: () => { this.laserPounceT = .55; this.laserConfuseT = 0; sound.pop(); },
         onEmptyPaw: () => {
+          this.laserPounceT = 0; this.laserConfuseT = 2.1;
           const [big, small] = voiceLine(this.cfg.meta, 'laser_paw_a');
           ui.bubble2(big, small, 2.8);
           this.say('laser_paw_a', { fallback: 'laser_a', gap: 4, queue: true });
@@ -357,6 +362,11 @@ export class Buddy {
           this.spicyFxCd = .16;
         }
       } else if (this.press) this.spicyT = 0;
+    }
+    if (this.laserPounceT > 0) this.laserPounceT = Math.max(0, this.laserPounceT - dt);
+    if (this.laserConfuseT > 0) {
+      this.laserConfuseT = Math.max(0, this.laserConfuseT - dt);
+      if (this.press || (laser?.on && Math.abs(b.F.vx) > 160)) this.laserConfuseT = 0;
     }
 
     // 自主溜达、避让重叠与和主宠贴贴互动
@@ -433,6 +443,10 @@ export class Buddy {
       if (c.tex.spicy_a && c.tex.spicy_b) return Math.floor(this.time / .13) % 2 ? 'spicy_b' : 'spicy_a';
       if (c.tex.startle) return 'startle';
     }
+    if (b.mode === 'sit') {
+      if (this.laserConfuseT > 0 && c.tex.laser_b) return 'laser_b';
+      if ((this.laserPounceT > 0 || (this.laserOnNow && !this.press)) && c.tex.laser_a) return 'laser_a';
+    }
     if (c.doll) return this.doll.look(b, { hug: this.hug, asleep: this.asleep, mood: null }, { happy: this.happy, blink: this.blink, time: this.time });
     if (b.mode === 'sit') return this.hug > 0 ? 'sit_hug' : this.asleep ? 'sit_sleep' : b.pull || this.happy > 0 ? 'sit_happy' : this.blink < 0 && c.tex.sit_blink ? 'sit_blink' : 'sit';
     if (b.mode === 'reach') return 'noodle_reach';
@@ -444,7 +458,9 @@ export class Buddy {
     const b = this.body, c = this.cfg, l = this.look();
     const pc = c.poses?.[l] ?? (this.skit?.on ? this.skit.cfg : l === 'sit_sleep' ? c.sleep : c.sit);
     const sit = b.mode === 'sit', wide = sit ? pc.bodyW * this.sS * 1.05 : c.noodle.bodyW * this.sN * 2;
-    const rock = this.spicyT > 0 ? Math.sin(this.time * 52) * .095 : (c.doll ? this.doll.rock : 0);
+    const laserLean = this.laserConfuseT > 0 ? Math.sin(this.time * 8.5) * .085
+      : this.laserOnNow && !this.press ? clamp((this.laserX - b.F.x) / 420 + b.F.vx / 4800, -.14, .14) : 0;
+    const rock = this.spicyT > 0 ? Math.sin(this.time * 52) * .095 : laserLean || (c.doll ? this.doll.rock : 0);
     const seat = sit ? sitRows(b, this.skit?.layers ? c.sit : pc, this.sS, this.time, rock) : null;
     const dance = sit && this.skit?.on && this.skit.layers?.(b, this.sS, seat, c.tex.sit);
     const mesh = dance ? dance.map(d => d[0]) : sit ? [seat] : c.doll ? [dollMesh(b, l === 'reach' ? c.reach : c.noodle, this.sN)] : noodleMesh(b, l === 'noodle_reach' ? c.reach : c.noodle, this.sN, c.fur);

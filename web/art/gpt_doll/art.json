@@ -66,7 +66,9 @@
   "work_a",
   "work_b",
   "spicy_a",
-  "spicy_b"
+  "spicy_b",
+  "laser_a",
+  "laser_b"
  ],
  "headRatio": 1.1594,
  "side": 722.2,
@@ -334,6 +336,22 @@
    "top": 28.0,
    "foot": 1228.0,
    "bodyW": 1046.0
+  },
+  "laser_a": {
+   "w": 1254.0,
+   "h": 1254.0,
+   "cx": 612.0,
+   "top": 28.0,
+   "foot": 1228.0,
+   "bodyW": 1012.0
+  },
+  "laser_b": {
+   "w": 1254.0,
+   "h": 1254.0,
+   "cx": 613.0,
+   "top": 28.0,
+   "foot": 1228.0,
+   "bodyW": 1018.0
   }
  },
  "spots": {

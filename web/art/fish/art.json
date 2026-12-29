@@ -74,7 +74,9 @@
   "sit_sleep",
   "toy_fish",
   "spicy_a",
-  "spicy_b"
+  "spicy_b",
+  "laser_a",
+  "laser_b"
  ],
  "headRatio": 1.94,
  "fur": false,
@@ -235,6 +237,22 @@
    "top": 41.0,
    "foot": 1188.0,
    "bodyW": 1042.0
+  },
+  "laser_a": {
+   "w": 1254,
+   "h": 1254,
+   "cx": 650.5,
+   "top": 41.0,
+   "foot": 1188.0,
+   "bodyW": 985.0
+  },
+  "laser_b": {
+   "w": 1254,
+   "h": 1254,
+   "cx": 646.0,
+   "top": 41.0,
+   "foot": 1188.0,
+   "bodyW": 984.0
   }
  },
  "spots": {

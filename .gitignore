@@ -169,6 +169,8 @@ review-*.txt
 !/web/art/human/held_a.png
 !/web/art/human/held_b.png
 !/web/art/human/hide.png
+!/web/art/human/laser_a.png
+!/web/art/human/laser_b.png
 !/web/art/human/lazy_a.png
 !/web/art/human/lazy_b.png
 !/web/art/human/magic_a.png
@@ -199,6 +201,8 @@ review-*.txt
 !/web/art/anime/eat_b.png
 !/web/art/anime/eat_c.png
 !/web/art/anime/hang.png
+!/web/art/anime/laser_a.png
+!/web/art/anime/laser_b.png
 !/web/art/anime/noodle_free.png
 !/web/art/anime/noodle_held.png
 !/web/art/anime/noodle_panic.png
@@ -213,6 +217,8 @@ review-*.txt
 !/web/art/anime/spicy_b.png
 !/web/art/anime/toy_fish.png
 !/web/art/tang/hang.png
+!/web/art/tang/laser_a.png
+!/web/art/tang/laser_b.png
 !/web/art/tang/noodle_free.png
 !/web/art/tang/noodle_held.png
 !/web/art/tang/noodle_panic.png
@@ -231,6 +237,8 @@ review-*.txt
 !/web/art/gpt/eat_b.png
 !/web/art/gpt/eat_c.png
 !/web/art/gpt/hang.png
+!/web/art/gpt/laser_a.png
+!/web/art/gpt/laser_b.png
 !/web/art/gpt/noodle_free.png
 !/web/art/gpt/noodle_held.png
 !/web/art/gpt/noodle_panic.png
@@ -257,6 +265,8 @@ review-*.txt
 !/web/art/gpt_doll/held_a.png
 !/web/art/gpt_doll/held_b.png
 !/web/art/gpt_doll/hide.png
+!/web/art/gpt_doll/laser_a.png
+!/web/art/gpt_doll/laser_b.png
 !/web/art/gpt_doll/lazy_a.png
 !/web/art/gpt_doll/lazy_b.png
 !/web/art/gpt_doll/magic_a.png
@@ -294,6 +304,8 @@ review-*.txt
 !/web/art/gpt_human/held_a.png
 !/web/art/gpt_human/held_b.png
 !/web/art/gpt_human/hide.png
+!/web/art/gpt_human/laser_a.png
+!/web/art/gpt_human/laser_b.png
 !/web/art/gpt_human/lazy_a.png
 !/web/art/gpt_human/lazy_b.png
 !/web/art/gpt_human/magic_a.png
@@ -328,6 +340,8 @@ review-*.txt
 !/web/art/fish/game_a.png
 !/web/art/fish/game_b.png
 !/web/art/fish/hang.png
+!/web/art/fish/laser_a.png
+!/web/art/fish/laser_b.png
 !/web/art/fish/magic_a.png
 !/web/art/fish/magic_b.png
 !/web/art/fish/noodle_free.png
