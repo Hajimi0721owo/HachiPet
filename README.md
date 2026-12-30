@@ -141,6 +141,16 @@ Codex、Claude Code 和 Antigravity 可分开授权，也能只开本次或明�
 
 HachiPet 是免费、非营利的同人项目。糖猫舞蹈参考了《英雄联盟》中格温的舞蹈，未附游戏录像或原配乐。Riot Games 未赞助或认可本项目。详见[素材说明](ARTWORK_LICENSE.md)。
 
+## Star 趋势
+
+<a href="https://www.star-history.com/#Hajimi0721owo/HachiPet&Date">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=hajimi0721owo/hachipet&type=Date&theme=dark" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=hajimi0721owo/hachipet&type=Date" />
+   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=hajimi0721owo/hachipet&type=Date" />
+ </picture>
+</a>
+
 ---
 
 <p align="center">
