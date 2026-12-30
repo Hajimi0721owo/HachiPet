@@ -346,8 +346,12 @@ export class SnackRain {
     item.alive = false;
     if (item.kind === 'pepper') {
       this.streak = 0;
-      const penalty = Math.min(this.score, 15);
-      this.score = Math.max(0, this.score - penalty);
+      const isBuddy = who === 'buddy';
+      const cur = isBuddy ? this.buddyScore : this.mainScore;
+      const penalty = Math.min(cur, 15);
+      if (isBuddy) this.buddyScore -= penalty;
+      else this.mainScore -= penalty;
+      this.score = this.mainScore + this.buddyScore;
       return { kind: 'pepper', pts: -penalty, score: this.score, streak: 0, who, x: item.x, y: item.y };
     }
     this.caught++;

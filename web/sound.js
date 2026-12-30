@@ -235,7 +235,7 @@ export const sound = {
   },
   preload(dir, extra = []) {
     if (!on) return;
-    ready(true);
+    ready();
     loadDir(dir || 'voice', Array.isArray(extra) ? extra : []);
   },
   get state() { return ctx?.state; },
@@ -303,14 +303,14 @@ export const sound = {
     const reqDir = dir || 'voice', ext = Array.isArray(extra) ? extra : [];
     const wall = performance.now(), key = `${reqDir}:${names}`;
     const newForced = force && !queue && !_decodeRetry && !_fromQueue;
-    ready(true);
+    if (!force && !queue && (voice || pendingDecodes.size > 0 || pending.some(item => item.kind === 'line' && wall < item.until) ||
+        wall / 1000 < Math.max(nextAt, said[key] ?? 0))) return false;
+    ready();
     loadDir(reqDir, ext);
     if (queue && (voice || pendingDecodes.size > 0 || pending.some(item => item.kind === 'line' && wall < item.until))) {
       queued = { dir: reqDir, extra: ext, names, opts: { gap, own, fallback, owner } };
       return true;
     }
-    if (!force && !queue && (voice || pendingDecodes.size > 0 || pending.some(item => item.kind === 'line' && wall < item.until) ||
-        wall / 1000 < Math.max(nextAt, said[key] ?? 0))) return false;
     const bag = (bufsByDir[reqDir] ??= {});
     const primary = [].concat(names), fb = fallback ? [].concat(fallback) : [];
     const pickFrom = list => {
