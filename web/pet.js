@@ -28,7 +28,7 @@ let spicyT = 0, spicyHopCd = 0, spicyFxCd = 0;
 let laserPounceT = 0, laserConfuseT = 0;
 let ballKickT = 0, ballCheerT = 0, ballKickDir = 1;
 const laser = new Laser(), ball = new Ball(size), rain = new SnackRain(size); let laserSt = {}, ballSt = {}, rainSt = {}, rainMainTarget = null, grabBall = false;
-const rainStatEl = document.getElementById('rainStat'), rainAutoBtn = document.getElementById('rainAutoBtn'), rainPepperBtn = document.getElementById('rainPepperBtn'), rainCloseBtn = document.getElementById('rainCloseBtn'), rainPopsEl = document.getElementById('rainPops');
+const rainHudEl = document.getElementById('rainHud'), rainStatEl = document.getElementById('rainStat'), rainAutoBtn = document.getElementById('rainAutoBtn'), rainPepperBtn = document.getElementById('rainPepperBtn'), rainCloseBtn = document.getElementById('rainCloseBtn'), rainPopsEl = document.getElementById('rainPops');
 let buddy = null, buddySwap = 0, grabBuddy = false, snackWinsMain = 0, snackWinsBuddy = 0;
 let bubbleActive = false, bubbleScore = 0, bubbleTagT = 0, bubbleCelebrated = false;
 const doll = new Doll(), fx = new Fx(); let hoverT = 0, loveT = 0, hops = 0;
@@ -83,7 +83,11 @@ function rects() {
   if (buddy) out.push(...buddy.rects());
   if (snack?.on) out.push(snack.hitBox());
   if (ball.on) out.push(ball.hitBox());
-  if (rain.on) out.push(rain.skyRect(W, H));
+  if (rain.on) {
+    const { rects: rr, splitHud } = rain.hitRects(W, H, out, rainHudEl);
+    if (splitHud && rr.length) out.splice(1, 0, rr[0]), out.push(...rr.slice(1));
+    else out.push(...rr);
+  }
   return out;
 }
 const inside = (x, y, r) => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3];

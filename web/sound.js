@@ -30,7 +30,7 @@ function flushQueue() {
   queueTimer = setTimeout(() => {
     queueTimer = null;
     queueTimerOwner = null;
-    if (audible() && !voice) sound.sayFrom(next.dir, next.extra, next.names, { ...next.opts, force: true, queue: false, _preserveQueue: true });
+    if (audible() && !voice) sound.sayFrom(next.dir, next.extra, next.names, { ...next.opts, force: true, queue: false, _preserveQueue: true, _fromQueue: true });
   }, 180);
 }
 function cancelOwner(owner) {
@@ -262,7 +262,7 @@ export const sound = {
   say(names, { gap = 6, force = false, own = 0 } = {}, onStart) {
     if (!audible() || !voiceOn) return false;
     const wall = performance.now(), key = String(names);
-    if (!force && (voice || pending.some(item => item.kind === 'line' && wall < item.until) ||
+    if (!force && (voice || pendingDecodes.size > 0 || pending.some(item => item.kind === 'line' && wall < item.until) ||
         wall / 1000 < Math.max(nextAt, said[key] ?? 0))) return false;
     ready();
     const reqDir = voiceDir;
@@ -272,7 +272,7 @@ export const sound = {
     if (!choices.length) return false;
     const selected = choices[Math.floor(Math.random() * choices.length)];
     const report = onStart?.sources;
-    return request('line', () => {
+    const accepted = request('line', () => {
       if (!voiceOn || voiceDir !== reqDir) return;
       // A revocation may have changed the surviving duration while audio was waking.
       let name = selected;
@@ -294,15 +294,17 @@ export const sound = {
       if (own) said[key] = start + own;
       onStart?.();
     }, report);
+    if (accepted && force) { clearQueue(); pendingDecodes.clear(); }
+    return accepted;
   },
   // 用指定角色的语音包说话（支持等待首次异步解码完成 + 双宠一唱一和顺序接话）
-  sayFrom(dir, extra, names, { gap = 4, force = false, own = 0, fallback = null, queue = false, owner = null, _preserveQueue = false } = {}) {
+  sayFrom(dir, extra, names, { gap = 4, force = false, own = 0, fallback = null, queue = false, owner = null, _preserveQueue = false, _decodeRetry = false, _fromQueue = false } = {}) {
     if (!audible()) return false;
     const reqDir = dir || 'voice', ext = Array.isArray(extra) ? extra : [];
     const wall = performance.now(), key = `${reqDir}:${names}`;
+    const newForced = force && !queue && !_decodeRetry && !_fromQueue;
     ready(true);
     loadDir(reqDir, ext);
-    if (force && !queue && !_preserveQueue) clearQueue();
     if (queue && (voice || pendingDecodes.size > 0 || pending.some(item => item.kind === 'line' && wall < item.until))) {
       queued = { dir: reqDir, extra: ext, names, opts: { gap, own, fallback, owner } };
       return true;
@@ -322,13 +324,14 @@ export const sound = {
     const waiting = primary.map(n => loadingByKey.get(`${reqDir}/${n}`)).filter(Boolean);
     let choices = pickFrom(primary);
     if (!choices.length && waiting.length) {
-      // 首次召唤搭档时音频还在解码，等解码完立即补播（若中途取消或搭档销毁则作废，并保留期间排队的回复）
+      // 首次召唤搭档时音频还在解码，等解码完立即补播（新强制语音会作废旧等待；重试保留期间排队的回复）
+      if (newForced) { if (!_preserveQueue) clearQueue(); pendingDecodes.clear(); }
       const deadline = wall + 2500, tok = { owner };
       pendingDecodes.add(tok);
       Promise.all(waiting).then(() => {
         if (!pendingDecodes.delete(tok)) return;
         const ok = performance.now() < deadline && audible() &&
-          this.sayFrom(reqDir, ext, names, { gap, force, own, fallback, queue, owner, _preserveQueue: true });
+          this.sayFrom(reqDir, ext, names, { gap, force, own, fallback, queue, owner, _preserveQueue: true, _decodeRetry: true });
         if (!ok) maybeFlushIdle();
       }, () => { pendingDecodes.delete(tok); maybeFlushIdle(); });
       return true;
@@ -337,12 +340,13 @@ export const sound = {
       const fbWaiting = fb.map(n => loadingByKey.get(`${reqDir}/${n}`)).filter(Boolean);
       choices = pickFrom(fb);
       if (!choices.length && fbWaiting.length) {
+        if (newForced) { if (!_preserveQueue) clearQueue(); pendingDecodes.clear(); }
         const deadline = wall + 2500, tok = { owner };
         pendingDecodes.add(tok);
         Promise.all(fbWaiting).then(() => {
           if (!pendingDecodes.delete(tok)) return;
           const ok = performance.now() < deadline && audible() &&
-            this.sayFrom(reqDir, ext, fb, { gap, force, own, queue, owner, _preserveQueue: true });
+            this.sayFrom(reqDir, ext, fb, { gap, force, own, queue, owner, _preserveQueue: true, _decodeRetry: true });
           if (!ok) maybeFlushIdle();
         }, () => { pendingDecodes.delete(tok); maybeFlushIdle(); });
         return true;
@@ -350,7 +354,7 @@ export const sound = {
     }
     if (!choices.length) return false;
     const selected = choices[Math.floor(Math.random() * choices.length)];
-    return request('line', () => {
+    const accepted = request('line', () => {
       if (!audible()) return;
       if (voice) voice.node.stop();
       const node = ctx.createBufferSource();
@@ -364,6 +368,11 @@ export const sound = {
       nextAt = start + node.buffer.duration + gap;
       if (own) said[key] = start + own;
     }, false, owner);
+    if (accepted && newForced) {
+      if (!_preserveQueue) clearQueue();
+      pendingDecodes.clear();
+    }
+    return accepted;
   },
   blip(f0, f1, dur = .12, vol = .16, type = 'sine') {
     if (!audible()) return;

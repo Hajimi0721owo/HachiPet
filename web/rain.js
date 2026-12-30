@@ -124,15 +124,81 @@ export class SnackRain {
     this.prevMx = -999;
     this.mouseVx = 0;
     this.t = 0;
+    this._skyRects = null;
+    this._activeSkyH = 0;
   }
 
   setSize(size) { this.size = size; }
 
   skyHeight(H) { return Math.min(280, Math.max(175, Math.round(H * .34))); }
 
-  skyRect(W, H) { return [0, 0, W, this.skyHeight(H)]; }
+  activeSkyHeight(H) { return this._activeSkyH > 0 ? this._activeSkyH : this.skyHeight(H); }
 
-  inSky(x, y, W, H) { return this.on && x >= 0 && x <= W && y >= 0 && y <= this.skyHeight(H); }
+  // 估算现有命中框在 Windows HitLayout.Clip 下占用的像素面积（含 2px 偶数对齐与 DPI 取整余量）
+  static usedArea(existingRects, W, H) {
+    let area = 0;
+    for (const r of existingRects || []) {
+      const l = Math.max(0, Math.floor(r[0]) - 2), t = Math.max(0, Math.floor(r[1]) - 2);
+      const ri = Math.min(W, Math.ceil(r[0] + r[2]) + 2), b = Math.min(H, Math.ceil(r[1] + r[3]) + 2);
+      if (ri > l && b > t) area += (ri - l) * (b - t);
+    }
+    return area;
+  }
+
+  hudRect(W, H, hudEl) {
+    const b = hudEl?.getBoundingClientRect?.();
+    if (b && b.width > 12 && b.height > 12) {
+      const x = Math.max(0, Math.floor(b.left - 4));
+      const y = Math.max(0, Math.floor(b.top - 4));
+      return [x, y, Math.min(W - x, Math.ceil(b.width + 8)), Math.min(H - y, Math.ceil(b.height + 8))];
+    }
+    const w = Math.min(W, 440);
+    return [Math.max(0, Math.floor((W - w) / 2)), 8, w, Math.min(H - 8, 52)];
+  }
+
+  // 在 Windows 半屏总命中面积上限（HitLayout.Clip）内，为宠物框预留面积后安全切出天空投食区与 HUD 按钮区
+  hitRects(W, H, existingRects = [], hudEl = null) {
+    const desired = this.skyHeight(H);
+    const used = SnackRain.usedArea(existingRects, W, H);
+    const budget = Math.floor(W * H * .46) - used;
+    const maxFullH = W > 0 ? Math.floor(Math.max(0, budget) / W / 2) * 2 : 0;
+    const hud = this.hudRect(W, H, hudEl);
+    const hudBottom = hud[1] + hud[3];
+    if (maxFullH >= Math.max(68, hudBottom + 10)) {
+      const h = Math.min(desired, maxFullH);
+      this._activeSkyH = h;
+      this._skyRects = [[0, 0, W, h]];
+      return { rects: this._skyRects, splitHud: false };
+    }
+    // 极小工作区或大比例双宠：先保证 HUD 按钮框不穿透，剩余预算再给居中投食带
+    const out = [hud];
+    const hudArea = SnackRain.usedArea([hud], W, H);
+    const rem = budget - hudArea;
+    const dropY = Math.min(H - 20, hudBottom + 2);
+    const dropH = Math.min(Math.max(36, desired - dropY), Math.max(0, H - dropY - 20));
+    const dropW = dropH > 0 ? Math.min(W, Math.floor(Math.max(0, rem) / dropH / 2) * 2) : 0;
+    if (dropW >= 160 && dropH >= 36) {
+      const dx = Math.max(0, Math.floor((W - dropW) / 2 / 2) * 2);
+      out.push([dx, dropY, dropW, dropH]);
+      this._activeSkyH = dropY + dropH;
+    } else {
+      this._activeSkyH = hudBottom;
+    }
+    this._skyRects = out;
+    return { rects: out, splitHud: true };
+  }
+
+  skyRect(W, H, existingRects = [], hudEl = null) {
+    return this.hitRects(W, H, existingRects, hudEl).rects[0];
+  }
+
+  inSky(x, y, W, H) {
+    if (!this.on) return false;
+    if (this._skyRects?.length) {
+      return this._skyRects.some(r => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]);
+    }
+    return x >= 0 && x <= W && y >= 0 && y <= this.skyHeight(H);
+  }
 
   start(W, mx, my) {
     this.on = true;
@@ -148,6 +214,8 @@ export class SnackRain {
     this.holdT = 0;
     this.holding = false;
     this.still = 0;
+    this._skyRects = null;
+    this._activeSkyH = 0;
     this.cloudX = mx > 0 && mx < W ? mx : W * .5;
     this.cloudY = clamp(my > 40 && my < 240 ? my : 96, 66, 220);
     this.prevMx = this.cloudX;
@@ -159,6 +227,8 @@ export class SnackRain {
     this.autoRain = false;
     this.holding = false;
     this.items = [];
+    this._skyRects = null;
+    this._activeSkyH = 0;
   }
 
   toggleAuto() {
@@ -177,7 +247,7 @@ export class SnackRain {
     this.prevMx = x;
     if (Math.hypot(x - this.cloudX, y - this.cloudY) > 1.5) this.still = 0;
     this.cloudX = clamp(x, 42, W - 42);
-    this.cloudY = clamp(y, 58, this.skyHeight(H) - 18);
+    this.cloudY = clamp(y, 58, Math.max(66, this.activeSkyHeight(H) - 18));
   }
 
   drop(x, y, { kind = null, vx = null, W = 1280 } = {}) {
