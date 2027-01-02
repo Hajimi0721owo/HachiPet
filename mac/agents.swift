@@ -2,13 +2,14 @@
 import Foundation
 
 enum Source: String, CaseIterable {
-    case codex, claude, ant
+    case codex, claude, ant, dsh
 
     var title: String {
         switch self {
         case .codex: return "Codex"
         case .claude: return "Claude Code"
         case .ant: return "Antigravity"
+        case .dsh: return "DeepSeek Harness"
         }
     }
 }
