@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -251,15 +252,24 @@ namespace HachiPet
 
         internal static bool Fits(Rectangle bounds, Size area)
         {
-            return (long)bounds.Width * bounds.Height * 2 <= (long)area.Width * area.Height;
+            return bounds.Width > 0 && bounds.Height > 0 && area.Width > 0 && area.Height > 0 &&
+                (long)bounds.Width * bounds.Height * 2 <= (long)area.Width * area.Height;
+        }
+
+        internal static bool FitsArea(long covered, Size area)
+        {
+            return covered >= 0 && area.Width > 0 && area.Height > 0 &&
+                covered * 2 <= (long)area.Width * area.Height;
         }
 
         internal static Rectangle[] Clip(double[][] rects, Size area, double scale, out Rectangle bounds)
         {
             bounds = Rectangle.Empty;
-            if (rects == null || rects.Length > MaxRects || !(scale > 0) || double.IsInfinity(scale))
+            if (rects == null || rects.Length > MaxRects || !(scale > 0) || double.IsInfinity(scale) ||
+                area.Width <= 0 || area.Height <= 0)
                 return new Rectangle[0];
-            var boxes = new Rectangle[rects.Length];
+            var kept = new List<Rectangle>(rects.Length);
+            long covered = 0;
             for (int i = 0; i < rects.Length; i++)
             {
                 var r = rects[i];
@@ -271,16 +281,15 @@ namespace HachiPet
                 double bottom = Math.Min(area.Height, Math.Ceiling((r[1] + r[3]) * scale));
                 if (!(right > left && bottom > top)) continue;
                 var box = Rectangle.FromLTRB((int)left, (int)top, (int)right, (int)bottom);
-                boxes[i] = box;
+                long boxArea = (long)box.Width * box.Height;
+                // Preserve spatially independent objects (main pet, buddy, ball, drop zone)
+                // as long as each box and total clickable area stay within half the work area.
+                if (!Fits(box, area) || !FitsArea(covered + boxArea, area)) continue;
+                covered += boxArea;
+                kept.Add(box);
                 bounds = bounds.IsEmpty ? box : Rectangle.Union(bounds, box);
             }
-            if (bounds.IsEmpty) return new Rectangle[0];
-            if (Fits(bounds, area)) return boxes;
-            // pet.js sends the head first. A stretched body must not disable the head.
-            bounds = boxes[0];
-            if (!bounds.IsEmpty && Fits(bounds, area)) return new[] { bounds };
-            bounds = Rectangle.Empty;
-            return new Rectangle[0];
+            return kept.ToArray();
         }
 
         internal static Point ViewportPoint(Point local, Point windowOrigin, Point workOrigin)

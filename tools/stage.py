@@ -7,13 +7,37 @@ from shutil import copyfile
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
-CODE = "index.html acts.js body.js brain.js dance.js doll.js draw.js fx.js gl.js grow.js pet.js skins.js skits.js sound.js toy.js ui.js".split()
+CODE = "index.html acts.js body.js brain.js buddy.js dance.js doll.js draw.js fx.js gl.js grow.js pet.js rain.js skins.js skits.js sound.js toy.js ui.js".split()
 FISH = ["eat_a", "eat_b", "eat_c"]
+HUMAN_SKITS = {
+    "eat": FISH,
+    "stretch": ["stretch"],
+    "spin": ["stand", "spin_a", "spin_b", "spin_c", "pose"],
+    "doze": ["doze", "startle"],
+    "game": ["game_a", "game_b"],
+    "magic": ["magic_a", "magic_b"],
+    "blow": ["blow"],
+}
+DRAGON_DOLL_SKITS = {
+    "eat": FISH,
+    "bath": ["bath_a", "bath_b"],
+    "stretch": ["stretch"],
+    "spin": ["stand", "spin_a", "spin_b", "spin_c", "pose"],
+    "doze": ["doze", "startle"],
+    "game": ["game_a", "game_b"],
+    "magic": ["magic_a", "magic_b"],
+    "blow": ["blow"],
+}
 SKITS = {
     "anime": {"eat": FISH, "bath": ["bath_a", "bath_b"]},
     "tang": {"dance": []},
-    "human": {
+    "human": HUMAN_SKITS,
+    "gpt": {"eat": FISH, "bath": ["bath_a", "bath_b"]},
+    "gpt_doll": DRAGON_DOLL_SKITS,
+    "gpt_human": DRAGON_DOLL_SKITS,
+    "fish": {
         "eat": FISH,
+        "bath": ["bath_a", "bath_b"],
         "stretch": ["stretch"],
         "spin": ["stand", "spin_a", "spin_b", "spin_c", "pose"],
         "doze": ["doze", "startle"],
@@ -23,8 +47,16 @@ SKITS = {
     },
 }
 VOICE = "done_a done_b long_a hang_a pop_a pop_b panic_a hug_a wake_a poke_a".split()
-POSES = "hang noodle_free noodle_held noodle_panic noodle_reach noodle_work sit sit_happy sit_hug sit_sleep toy_fish".split()
-HUMAN = "dizzy held_a held_b hide lazy_a lazy_b pout reach shy sit sit_blink sit_happy sit_hug sit_sleep stand startle toy_fish work_a work_b".split()      # 人形不变长，没有长条图
+VOICE_SKIT = "eat_a bath_a stretch_a spin_a doze_a game_a magic_a blow_a".split()
+VOICE_DOLL = "shy_a pout_a dizzy_a hide_a".split()
+VOICE_BUDDY = "visit_a win_a lose_a cuddle_a laser_a laser_paw_a ball_a pepper_a".split()
+VOICE_CAT_EXTRA = VOICE_SKIT + VOICE_DOLL + VOICE_BUDDY
+VOICE_EXTRA = {
+    "gpt": VOICE_SKIT + VOICE_DOLL + VOICE_BUDDY,
+    "fish": VOICE_SKIT + VOICE_BUDDY,
+}
+POSES = "ball_a ball_b hang laser_a laser_b noodle_free noodle_held noodle_panic noodle_reach noodle_work sit sit_happy sit_hug sit_sleep spicy_a spicy_b toy_fish".split()
+HUMAN = "ball_a ball_b dizzy held_a held_b hide laser_a laser_b lazy_a lazy_b pout reach shy sit sit_blink sit_happy sit_hug sit_sleep spicy_a spicy_b stand startle toy_fish work_a work_b".split()      # 人形不变长，没有长条图
 DOCUMENTS = [
     "LICENSE", "VOICE_LICENSE.md", "ARTWORK_LICENSE.md", "LICENSES/CC-BY-NC-SA-4.0.txt",
     "AGENTS.md", "CHANGELOG.md", "WAIT_AI.txt", "GUIDE.md", "PAIRING.md", "tools/hachipet_hook.py", "tools/hook_config.py",
@@ -86,9 +118,11 @@ def dance_files():
 
 
 def stage_files(target):
-    assets = CODE + [f"voice/{name}.m4a" for name in VOICE]
+    assets = CODE + [f"voice/{name}.m4a" for name in VOICE + VOICE_CAT_EXTRA]
+    for voice_char in ("gpt", "fish"):
+        assets.extend(f"voice/{voice_char}/{name}.m4a" for name in VOICE + VOICE_EXTRA[voice_char])
     for skin in SKITS:
-        poses = HUMAN if skin == "human" else POSES + (["sit_blink"] if skin == "anime" else [])
+        poses = HUMAN if skin in ("human", "gpt_doll", "gpt_human") else POSES + (["sit_blink"] if skin != "tang" else [])
         info = f"art/{skin}/art.json"
         cfg = json.loads(checked_file(WEB, info).read_text(encoding="utf-8"))
         if sorted(cfg["images"]) != sorted(poses):
@@ -99,7 +133,7 @@ def stage_files(target):
         poses = list(dict.fromkeys(poses + [image for skit in cfg.get("skits", {}).values() for image in skit["images"]]))
         assets.append(info)
         assets.extend(f"art/{skin}/{pose}.png" for pose in poses)
-        packed = {key: skit["pack"] for key, skit in cfg["skits"].items() if "pack" in skit}
+        packed = {key: skit["pack"] for key, skit in cfg.get("skits", {}).items() if "pack" in skit}
         if packed != ({"dance": "dance"} if skin == "tang" else {}):
             raise SystemExit("Unexpected dance package.")
     assets.extend(dance_files())

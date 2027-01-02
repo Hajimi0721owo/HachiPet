@@ -12,7 +12,7 @@ Mac 用 `webkit.messageHandlers.pet`，Windows 用 `chrome.webview.postMessage`�
 | hit | rects 是一组 [x,y,w,h]。决定接收鼠标的范围，工作时只盖住头部 |
 | want | pointer 和 every 表示是否需要持续传递光标及间隔毫秒数 |
 | menu | 在光标处显示菜单 |
-| state | muted、toy、asleep、grow、size、skin、acts（当前小动作名列表）、long（能否变长）。follow 只表示允许自动变长，与钩子授权无关 |
+| state | muted、toy、laser、ball、rain、snack、asleep、grow、size、skin、buddy（双宠同屏搭档皮肤名，空串表示单只）、acts（当前小动作名列表）、long（能否变长）。follow 只表示允许自动变长，与钩子授权无关 |
 
 ## 外壳调用页面
 
@@ -22,9 +22,9 @@ Mac 用 `webkit.messageHandlers.pet`，Windows 用 `chrome.webview.postMessage`�
 | stopAgents(who?) | 撤掉指定来源的任务、待报、气泡及排队中的报信声。无参数表示全部。原生端先关闭相应入口 |
 | user(seconds, watching) | 观察期间的键鼠空闲时长及视频判断。Windows 的 watching 固定为 false |
 | pointer(x,y) | 光标相对工作区的位置，可在窗口外 |
-| setSize、home、skin | 0.75、1 或 1.4 倍。坐着时回到右侧。原版用 anime，糖猫玩偶用 tang，人形用 human |
+| setSize、home、skin、buddy | 0.75、1 或 1.4 倍。坐着时回到右侧（搭档同步回到主宠身旁）。原版用 anime，糖猫玩偶用 tang，人形用 human，龙娘用 gpt，龙娘（人形）用 gpt_doll，龙娘（礼服）用 gpt_human，大肥鱼用 fish；buddy 传空串关闭双宠同屏 |
 | act(name?) | 无参数随机挑选。只允许当前皮肤支持的动作，人形禁用长度和快进，跳舞只在糖猫可选 |
-| grow、toy、mute、demo | 长度用 none、little、free。玩具和静音用布尔值。快进使用模拟时钟 |
+| grow、toy、laser、ball、rain、toss、cancel、mute、demo | 长度用 none、little、free。玩具、激光笔、毛线球、零食雨和静音用布尔值。toss 抛出零食让桌宠追接。cancel 在不抢占焦点的原生浮窗下响应 Esc 收起当前互动（零食雨/激光笔/毛线球/待抛零食）。快进使用模拟时钟 |
 
 ## 陪我等 AI
 
@@ -44,4 +44,4 @@ Mac 用 `webkit.messageHandlers.pet`，Windows 用 `chrome.webview.postMessage`�
 
 Mac 另用系统电源断言、相关进程路径和键鼠空闲时长做估计。Windows 用 GetLastInputInfo。日常交互需要鼠标位置及按键状态，Mac 从系统窗口列表取边界和层级。普通模式没有屏幕抓取、剪贴板读取或键盘内容钩子。自测只使用自己构造的输入，Windows 图形自测还会检查临时测试底板上的像素。
 
-Web 本地存储使用 skin、size、muted、grow、best，并兼容旧键 alone。没有保存观察同意状态。Mac 的选屏信息另存于偏好键 screen。
+Web 本地存储使用 skin、buddy、size、muted、grow、best、snackBest、bubbleBest、ballBest、rainBest，并兼容旧键 alone。没有保存观察同意状态。Mac 的选屏信息与全屏避让偏好另存于偏好键 screen 与 hideInFullscreen。

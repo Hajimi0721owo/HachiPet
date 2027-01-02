@@ -3,37 +3,38 @@
 const twirl = (at, gap, n) => Array.from({ length: n * 4 }, (_, i) => [at + i * gap, ['spin_a', 'spin_b', 'spin_c', 'stand'][i % 4], 0]);      // 朝左、背对、朝右、朝前，一圈四张
 export const SKITS = {
   eat: {
-    secs: 8.4, say: [5.5, '嗝——'],
+    secs: 8.4, say: [5.5, '嗝——'], voice: [5.5, 'eat_a'],
     keys: [[0, 'eat_a', 4], [1.7, 'eat_b', 6], [5.4, 'eat_c', -5]],
     beat: [2, 5.2, .34, 1.7],                       // 一口一口嚼
   },
   bath: {
-    secs: 11.5, jump: true,                         // 先蹦起来，落进浴缸里；靠边太近装不下，就往里蹦一点
+    secs: 11.5, jump: true, voice: [2.8, 'bath_a'], // 先蹦起来，落进浴缸里；靠边太近装不下，就往里蹦一点
     keys: [[0, 'bath_a', 6], [2.6, 'bath_b', 3], [7.6, 'bath_a', -2]],
     beat: [2.7, 7.4, .3, 1.1], foam: [0, 9.5],
   },
-  stretch: { secs: 3.4, keys: [[0, 'stretch', 5]], beat: [1.5, 2.6, .5, -.8], say: [.7, '哈啊——'] },
-  spin: { secs: 4.9, keys: [[0, 'stand', 5], ...twirl(.3, .085, 3), [1.32, 'pose', 4]], say: [1.6, '好看吗？'], cues: [[.45, 'trail'], [.8, 'trail'], [1.32, 'pow']] },      // 转三圈，停下来摆个姿势
-  doze: { secs: 7.6, keys: [[0, 'doze', -2], [4.7, 'startle', -10]], beat: [.8, 4.4, 1.25, -1], snot: [.5, 4.7], say: [5.65, '没睡！本喵没睡！'], cues: [[4.7, 'pop'], [4.75, 'bang']] },      // 打瞌睡，鼻涕泡一破，吓醒
-  game: { secs: 8.6, keys: [[0, 'game_a', 4], [4.6, 'game_b', 11], ...[5.1, 5.5, 5.9, 6.3].map(t => [t, 'game_b', 6])], beat: [.5, 4.3, .27, .8], say: [5, '再来一局！'], cues: [[1.4, 'note'], [3, 'note'], [4.7, 'angry'], [5.9, 'angry']] },      // 打输了，气急败坏
-  magic: { secs: 7.6, keys: [[0, 'magic_a', 4], ...[1, 1.4, 1.8].map(t => [t, 'magic_a', 3]), [2.5, 'magic_b', -10]], say: [3.6, '怎么是你？！'], cues: [[1, 'tap'], [1.4, 'tap'], [1.8, 'tap'], [2.5, 'puff'], [2.75, 'bang']] },      // 点三下帽子，冒出来一只大肥鱼
-  blow: { secs: 10, keys: [[0, 'blow', 3]], beat: [.7, 8, .9, -.7], soap: [.7, 8], say: [1.6, '快戳泡泡！'] },      // 泡泡碰到光标就破
+  stretch: { secs: 3.4, keys: [[0, 'stretch', 5]], beat: [1.5, 2.6, .5, -.8], say: [.7, '哈啊——'], voice: [.7, 'stretch_a'] },
+  spin: { secs: 4.9, keys: [[0, 'stand', 5], ...twirl(.3, .085, 3), [1.32, 'pose', 4]], say: [1.6, '好看吗？'], voice: [1.6, 'spin_a'], cues: [[.45, 'trail'], [.8, 'trail'], [1.32, 'pow']] },      // 转三圈，停下来摆个姿势
+  doze: { secs: 7.6, keys: [[0, 'doze', -2], [4.7, 'startle', -10]], beat: [.8, 4.4, 1.25, -1], snot: [.5, 4.7], say: [5.65, '没睡！本喵没睡！'], voice: [4.85, 'doze_a'], cues: [[4.7, 'pop'], [4.75, 'bang']] },      // 打瞌睡，鼻涕泡一破，吓醒
+  game: { secs: 8.6, keys: [[0, 'game_a', 4], [4.6, 'game_b', 11], ...[5.1, 5.5, 5.9, 6.3].map(t => [t, 'game_b', 6])], beat: [.5, 4.3, .27, .8], say: [5, '再来一局！'], voice: [4.8, 'game_a'], cues: [[1.4, 'note'], [3, 'note'], [4.7, 'angry'], [5.9, 'angry']] },      // 打输了，气急败坏
+  magic: { secs: 7.6, keys: [[0, 'magic_a', 4], ...[1, 1.4, 1.8].map(t => [t, 'magic_a', 3]), [2.5, 'magic_b', -10]], say: [3.6, '怎么是你？！'], voice: [2.75, 'magic_a'], cues: [[1, 'tap'], [1.4, 'tap'], [1.8, 'tap'], [2.5, 'puff'], [2.75, 'bang']] },      // 点三下帽子，冒出来一只大肥鱼
+  blow: { secs: 10, keys: [[0, 'blow', 3]], beat: [.7, 8, .9, -.7], soap: [.7, 8], say: [1.6, '快戳泡泡！'], voice: [1.6, 'blow_a'] },      // 泡泡碰到光标就破
 };
 
 export class Skit {
-  constructor(name, cfg) { this.name = name; this.cfg = cfg; this.def = SKITS[name]; this.t = this.def.jump ? -1 : 0; this.wait = this.def.jump; this.i = -1; this.next = this.def.beat?.[0] ?? 1e9; this.foam = []; this.puff = 0; this.said = false; this.need = 0; this.cue = 0; }
+  constructor(name, cfg) { this.name = name; this.cfg = cfg; this.def = SKITS[name]; this.t = this.def.jump ? -1 : 0; this.wait = this.def.jump; this.i = -1; this.next = this.def.beat?.[0] ?? 1e9; this.foam = []; this.puff = 0; this.said = false; this.voiced = false; this.need = 0; this.cue = 0; }
   get on() { return this.t >= 0; }                  // 还在往浴缸里蹦：先用平常的图
   get look() { return this.def.keys[Math.max(0, this.i)][1]; }
   // 返回 true = 演完了
   // cue(名字)：到点了，让外面放一个小特效
-  step(dt, b, ui, cue) {
+  step(dt, b, ui, cue, self = '本喵', speak = null) {
     if (this.wait) { if (this.t === -1) { b.hopTo(Math.min(b.w - this.need, Math.max(this.need, b.F.x)), 200); this.t = -.9; } else if (b.planted) { this.wait = false; this.t = 0; } return false; }
-    this.t += dt; const { keys, beat, foam, secs, say, cues, soap } = this.def;
+    this.t += dt; const { keys, beat, foam, secs, say, voice, cues, soap } = this.def;
     while (this.i + 1 < keys.length && this.t >= keys[this.i + 1][0]) b.qv -= keys[++this.i][2];
     if (beat && this.t >= this.next && this.t < beat[1]) { this.next += beat[2]; b.qv -= beat[3]; }
-    if (say && !this.said && this.t >= say[0]) { this.said = true; ui.bubble(say[1], '', 1.8); }
+    if (say && !this.said && this.t >= say[0]) { this.said = true; ui.bubble(say[1].replaceAll('本喵', self), '', 1.8); }
+    if (voice && !this.voiced && this.t >= voice[0]) { this.voiced = true; speak?.(voice[1]); }
     while (cues && this.cue < cues.length && this.t >= cues[this.cue][0]) { const n = cues[this.cue++][1]; cue?.(n); }
-    if (soap && this.t > soap[0] && this.t < soap[1] && (this.puff -= dt) < 0) { this.puff = .2 + Math.random() * .45; cue?.('soap'); }
+    if (soap && this.t > soap[0] && this.t < soap[1] && (this.puff -= dt) < 0) { this.puff = .13 + Math.random() * .25; cue?.('soap'); }
     if (foam && this.t > foam[0] && this.t < foam[1] && (this.puff -= dt) < 0) { this.puff = .16 + Math.random() * .3; this.foam.push({ x: (Math.random() - .5) * .8, y: .45 + Math.random() * .25, r: 3 + Math.random() * 6, v: 16 + Math.random() * 22, w: Math.random() * 6, t: 0, life: 1.4 + Math.random() * 1.6 }); }
     for (const f of this.foam) { f.t += dt; } this.foam = this.foam.filter(f => f.t < f.life);
     return this.t >= secs;

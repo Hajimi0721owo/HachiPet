@@ -24,8 +24,8 @@ final class PetView: WKWebView { override func acceptsFirstMouse(for e: NSEvent?
 final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
     var win: NSPanel!, web: PetView!, item: NSStatusItem!, rects: [CGRect] = []
     let menu = NSMenu()
-    var state: [String: Any] = [:], wantPointer = false, every = 0.016, sentAt = 0.0, sentP = CGPoint.zero, seenP = CGPoint.zero, movedAt = 0.0, timer: Timer?
-    var hiddenByUser = false, hiddenByFull = false, fullSeen = 0, fakeArea: NSRect?, idleTold = (0.0, 0.0), film = false, filmTold = false
+    var state: [String: Any] = [:], wantPointer = false, every = 0.016, sentAt = 0.0, sentP = CGPoint.zero, seenP = CGPoint.zero, movedAt = 0.0, timer: Timer?, escapeHeld = false
+    var hiddenByUser = false, hiddenByFull = false, hideInFullscreen = UserDefaults.standard.bool(forKey: "hideInFullscreen"), fullSeen = 0, spaceSyncTries = 0, fakeArea: NSRect?, idleTold = (0.0, 0.0), film = false, filmTold = false
     var config: WKWebViewConfiguration!, ready = false, tries = 0, load = 0, gaveUp = false, note: NSView?, waits = App.waits      // 见 startup.swift
     #if SELFTEST
     let watch = AgentWatch()
@@ -51,7 +51,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         config = c
         win = NSPanel(contentRect: area(), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         win.isOpaque = false; win.backgroundColor = .clear; win.hasShadow = false; win.hidesOnDeactivate = false
-        win.level = .floating; win.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenNone]
+        win.level = .floating; applyFullscreenBehavior()
         win.ignoresMouseEvents = true
         if testing { win.alphaValue = 0 }
         win.orderFrontRegardless()
@@ -60,9 +60,25 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.settle()
         }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self = self, !self.testing else { return }
+            self.spaceSyncTries = 0
+            self.settle()
+            if !self.hideInFullscreen && !self.hiddenByUser && !self.hiddenByFull { self.win.orderFrontRegardless() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                guard let self = self, !self.testing else { return }
+                self.settle()
+                if !self.hideInFullscreen && !self.hiddenByUser && !self.hiddenByFull { self.win.orderFrontRegardless() }
+            }
+        }
         #if SELFTEST
         if startTesting { Task { @MainActor in await startTest(self, CommandLine.arguments[2]) } }
         #endif
+    }
+    func applyFullscreenBehavior() {
+        win.collectionBehavior = hideInFullscreen
+            ? [.canJoinAllSpaces, .stationary, .fullScreenNone]
+            : [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
     }
     func hits(_ p: CGPoint) -> Bool { rects.contains { $0.contains(p) } }
 
@@ -72,15 +88,28 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         track(); checkIdle(ProcessInfo.processInfo.systemUptime)
         DispatchQueue.main.asyncAfter(deadline: .now() + pace(ProcessInfo.processInfo.systemUptime)) { [weak self] in self?.poll() }
     }
+    var interactiveActive: Bool {
+        (state["rain"] as? Bool ?? false) || (state["laser"] as? Bool ?? false) ||
+        (state["ball"] as? Bool ?? false) || (state["snack"] as? Bool ?? false)
+    }
     func pace(_ now: Double) -> Double {
         if !win.isVisible { return 1 }
         if wantPointer, every < 0.02 { return now - movedAt < 3 ? 1.0 / 60 : 0.05 }
+        if interactiveActive { return 0.05 }
         if now - movedAt > 1 { return 0.2 }
         let p = CGPoint(x: seenP.x - win.frame.minX, y: win.frame.maxY - seenP.y)
         return rects.contains { $0.insetBy(dx: -350, dy: -350).contains(p) } ? 1.0 / 30 : wantPointer ? 0.1 : 0.2
     }
     /// 该接鼠标还是该穿透；需要时把位置告诉网页
-    func track() { if !testing { track(NSEvent.mouseLocation, down: NSEvent.pressedMouseButtons & 1 == 1) } }
+    func track() {
+        guard !testing else { return }
+        if win.isVisible && interactiveActive {
+            let down = CGEventSource.keyState(.combinedSessionState, key: 53)
+            if down && !escapeHeld { escapeHeld = true; js("PET.cancel()") }
+            else if !down { escapeHeld = false }
+        } else { escapeHeld = false }
+        track(NSEvent.mouseLocation, down: NSEvent.pressedMouseButtons & 1 == 1)
+    }
     func track(_ m: CGPoint, down: Bool) {
         let f = win.frame, p = CGPoint(x: m.x - f.minX, y: f.maxY - m.y), now = ProcessInfo.processInfo.systemUptime
         if m != seenP { seenP = m; movedAt = now }
@@ -96,7 +125,11 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
             rects = ((b["rects"] as? [[Double]]) ?? []).filter { $0.count == 4 }.map { CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) }
             track()
         case "want": wantPointer = b["pointer"] as? Bool ?? false; every = max(16, b["every"] as? Double ?? 16) / 1000; track()
-        case "state": state = b
+        case "state":
+            let wasInteractive = interactiveActive
+            state = b
+            if !wasInteractive && interactiveActive { escapeHeld = CGEventSource.keyState(.combinedSessionState, key: 53) }
+            else if !interactiveActive { escapeHeld = false }
         case "menu": menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
         case "failed": pageFailed()
         case "ready":

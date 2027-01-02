@@ -53,7 +53,9 @@ export class Brain {
     this.idle = this.near = this.rest = this.hopT = this.peak = this.cool = this.walk = this.gone = 0; this.wander = 60; this.hung = false;
     this.batch = this.news = this.last = this.fold = null; this.voiceAt = this.partAt = this.hangAt = this.backAt = -1e9;
     this.fun = FUN[0]; this.home = false; this.still = this.heard = 0; this.told = false; this.watching = false; this.grown = 0; this.doll = false; this.mood = null;       // 键鼠静了多久（外壳告诉的）；在放视频吗
+    this.persona = { self: '本喵', catchMsg: '抓到大肥鱼了！' };
   }
+  setPersona(p) { this.persona = { self: '本喵', catchMsg: '抓到大肥鱼了！', ...p }; }
 
   agents(list, now) {
     const next = new Map();
@@ -184,20 +186,20 @@ export class Brain {
     }
   }
 
-  // toy: 逗猫棒；paw: 腋下到爪尖的高度
-  step(dt, b, toy, paw) {
+  // toy: 逗猫棒；paw: 腋下到爪尖的高度；laserOn: 激光笔开着时暂停发呆和干活
+  step(dt, b, toy, paw, laserOn = false) {
     if (this.now) this.now += dt; this.t += dt; this.still += dt;
     this.hug -= dt; this.rest -= dt; this.hopT -= dt; this.cool -= dt;
     if (this.demoT >= 0 && (this.demoT += dt) > DEMO + 2) { this.demoT = -1; this.news = { n: 1, who: 'Agent', dur: 5400, at: this.now, demo: true }; }
     this.watch(dt);
     const secs = this.secs, held = b.mode === 'held' || !!b.pull;
-    if (held || secs !== null || toy.on) this.wake(held);
+    if (held || secs !== null || toy.on || laserOn) this.wake(held);
 
-    if (secs !== null && !(toy.on && this.demoT < 0) && this.hug <= 0) this.doll ? this.desk(dt) : this.work(dt, b, secs, held);
+    if (secs !== null && !((toy.on || laserOn) && this.demoT < 0) && this.hug <= 0) this.doll ? this.desk(dt) : this.work(dt, b, secs, held);
     else { this.mood = null; if (b.grow) b.stopGrow(); }
     if (toy.on && this.demoT < 0) this.play(dt, b, toy, paw); else if (b.mode === 'reach') b.letGo();
     if (b.mode === 'sit' && this.news && !held && b.planted) this.report(b);
-    if (b.mode === 'sit' && !held && !toy.on && secs === null && this.hug <= 0) this.loaf(dt, b);
+    if (b.mode === 'sit' && !held && !toy.on && !laserOn && secs === null && this.hug <= 0) this.loaf(dt, b);
     this.caught_ = false;
   }
 
@@ -218,14 +220,14 @@ export class Brain {
     const T = g.track, long = g.L; b.goal = this.length(T, b.dim.nat, secs);
     g.top = this.demoT >= 0 ? 700 : this.away ? 14 : 260; g.rush = b.goal < long - 30;                                         // 要缩就唰地缩：被你撞见、或者有人收工
     if (this.caught_ && T.hanging(long) && this.t - this.backAt > VOICE_GAP) this.greet = true;
-    if (this.greet && !g.rush) { this.greet = false; this.backAt = this.t; this.ui.bubble('你回来啦！', '本喵没有偷偷变长', 3); }              // 缩稳了再嘴硬
+    if (this.greet && !g.rush) { this.greet = false; this.backAt = this.t; this.ui.bubble('你回来啦！', `${this.persona.self}没有偷偷变长`, 3); }              // 缩稳了再嘴硬
     g.spare = this.loose ? T.spare(secs, this.demoT >= 0 || this.away) : 0; this.peak = Math.max(this.peak, long + g.spare);
     if (!this.hung && T.hanging(long)) { this.hung = true; if (this.demoT >= 0 || (!this.away && this.t - this.hangAt > HANG_GAP)) { if (this.demoT < 0) this.hangAt = this.t; this.ui.say('hang_a', { gap: 20 }); } }
   }
 
   // 不变长的（人形）：干活就坐着敲电脑；你走开就偷懒，你一回来赶紧藏
   desk(dt) {
-    if (this.caught_ && this.mood === 'lazy') { this.mood = 'hide'; this.hide = HIDE; this.ui.bubble('你回来啦！', '本喵没有在偷懒', 3); return; }
+    if (this.caught_ && this.mood === 'lazy') { this.mood = 'hide'; this.hide = HIDE; this.ui.bubble('你回来啦！', `${this.persona.self}没有在偷懒`, 3); this.ui.say('hide_a', { gap: 4, force: true }); return; }
     if (this.mood === 'hide' && (this.hide -= dt) > 0) return;
     this.mood = this.away ? 'lazy' : this.alone ? null : 'work';
   }
@@ -290,5 +292,5 @@ export class Brain {
       if (this.near > .3) this.caught(b);
     }
   }
-  caught(b) { this.near = 0; this.hug = 7; this.rest = 8.2; b.letGo(); this.ui.say('hug_a', { force: true }); this.ui.bubble('抓到大肥鱼了！', '', 3); }
+  caught(b) { this.near = 0; this.hug = 7; this.rest = 8.2; b.letGo(); this.ui.say('hug_a', { force: true }); this.ui.bubble(this.persona.catchMsg, '', 3); }
 }
