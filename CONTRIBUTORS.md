@@ -12,3 +12,4 @@
 - [@kkkano](https://github.com/kkkano) · 复现并提供动画帧重复调度修复方案、回归测试和浏览器性能对照 · [PR #20](https://github.com/Hajimi0721owo/HachiPet/pull/20)
 - [@SauryCC](https://github.com/SauryCC) · 提供 Android 端悬浮桌宠移植参考方案与安卓真机基础功能验证 · [PR #24](https://github.com/Hajimi0721owo/HachiPet/pull/24)
 - [@1186117865zzj-byte](https://github.com/1186117865zzj-byte) · 提供 HachiRead 按上下文调整朗读语速和语气的方案与对比试听示例 · [PR #22](https://github.com/Hajimi0721owo/HachiPet/pull/22)
+- [@wpr114514](https://github.com/wpr114514) · 贡献「猫骑龙 · 传话翻译」双宠合体玩法参考方案：6 组核心猫×龙四帧蹦哒骑乘动画（24 张 PNG）、水平镜像转身、14 套不重复轮播传话小剧场（56 条本地 HachiMic 语音）与双端菜单交互 · [PR #26](https://github.com/Hajimi0721owo/HachiPet/pull/26)
