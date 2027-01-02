@@ -47,6 +47,7 @@ node tools/test_brain.mjs
 node tools/test_sound.mjs
 node tools/test_acts.mjs
 node tools/test_doll.mjs
+node tools/test_loop.mjs
 ```
 
 Mac 钩子测试使用 build 下的私有管道、合成输入和无业务的测试子进程。图形自测使用独立测试应用、透明窗口和一次性网页存储，自动静音，只向自身窗口发送模拟事件并截取自身画面。测试包括两套长条皮肤的下拖收起、人形、糖猫舞蹈、菜单、切换和语音解码。第二条图形命令额外注入启动故障，检查超时重试和手动恢复。
