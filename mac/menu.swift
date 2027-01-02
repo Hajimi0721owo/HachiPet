@@ -8,6 +8,7 @@ extension App: NSMenuDelegate {
             ("陪我等 AI", "observe"),
             ("长度", ""), ("不变长", "PET.grow('none')"), ("一点点（你走开才长）", "PET.grow('little')"), ("随便长", "PET.grow('free')"), nil,
             ("出声", "PET.mute(PET.sound.on)"), nil,
+            ("启用回复朗读", "reader"), ("停止本次朗读", "stopReader"), nil,
             ("原版", "PET.skin('anime')"), ("糖猫玩偶", "PET.skin('tang')"), ("人形", "PET.skin('human')"), nil,
             ("小只", "PET.setSize(0.75)"), ("刚好", "PET.setSize(1)"), ("大只", "PET.setSize(1.4)"), nil,
             ("叫她回来", "PET.home()"),
@@ -62,6 +63,10 @@ extension App: NSMenuDelegate {
             case "不变长": i.state = grow == "none" ? .on : .off
             case "一点点（你走开才长）": i.state = grow == "little" ? .on : .off
             case "随便长": i.state = grow == "free" ? .on : .off
+            case "启用回复朗读":
+                i.state = reader.enabled ? .on : .off
+                i.isEnabled = reader.enabled || (ready && !hiddenByUser && !hiddenByFull)
+            case "停止本次朗读": i.isHidden = !reader.busy; i.isEnabled = reader.busy
             case "出声": i.state = yes("muted") ? .off : .on
             case "原版": i.state = skin == "anime" ? .on : .off
             case "糖猫玩偶": i.state = skin == "tang" ? .on : .off
@@ -76,8 +81,57 @@ extension App: NSMenuDelegate {
     }
     @objc func run(_ item: NSMenuItem) {
         guard let action = item.representedObject as? String else { return }
+        if action == "stopReader" { reader.skip(); return }
+        if action == "reader" {
+            guard !testing else { return }
+            if reader.enabled { reader.stop() } else { authorizeReading() }
+            return
+        }
         js(action)
     }
-    @objc func toggle() { hiddenByUser = win.isVisible; if hiddenByUser { win.orderOut(nil) } else { hiddenByFull = false; win.orderFrontRegardless() } }
+
+    private func authorizeReading() {
+        let source = NSOpenPanel()
+        source.message = "选择可信的 HachiMic v0.4.0 源码里的 examples/codex_voice.py。将运行该工作室的本地客户端代码。"
+        source.prompt = "选择脚本"
+        guard source.runModal() == .OK, let script = source.url?.resolvingSymlinksInPath(),
+              script.lastPathComponent == "codex_voice.py",
+              script.deletingLastPathComponent().lastPathComponent == "examples" else { return }
+        let studio = script.deletingLastPathComponent().deletingLastPathComponent()
+        let folder = NSOpenPanel()
+        folder.message = "选择已经配置 Codex Stop 朗读钩子的可信项目目录"
+        folder.canChooseDirectories = true
+        folder.canChooseFiles = false
+        guard folder.runModal() == .OK, let project = folder.url else { return }
+
+        let info = NSAlert()
+        info.messageText = "允许 HachiRead 外放这个会话的短答吗？"
+        info.informativeText = """
+        最长 15 分钟。仅接受所选项目中以「朗读：」开头的 Codex 最终短答。请先启动本机哈基麦。过滤可能遗漏隐私，旁人可能听见。
+
+        点桌宠可打断本句。取消勾选、隐藏或锁屏会结束授权。请输入你在 Codex 中核对过的会话 ID，不确定请取消。
+        """
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
+        field.placeholderString = "Codex 会话 ID（仅本次使用）"
+        info.accessoryView = field
+        info.window.initialFirstResponder = field
+        info.addButton(withTitle: "取消")
+        info.addButton(withTitle: "本次开启")
+        defer { field.stringValue = "" }
+        guard info.runModal() == .alertSecondButtonReturn, ready, !hiddenByFull, !hiddenByUser else { return }
+        guard let scope = ReplyReader.scope(project, field.stringValue) else {
+            let error = NSAlert()
+            error.messageText = "会话 ID 格式无效，未开启朗读。"
+            error.runModal()
+            return
+        }
+        reader.start(studio: studio, scope: scope)
+    }
+
+    @objc func toggle() {
+        hiddenByUser = win.isVisible
+        if hiddenByUser { reader.stop(); win.orderOut(nil) }
+        else { hiddenByFull = false; win.orderFrontRegardless() }
+    }
     @objc func quit() { NSApp.terminate(nil) }
 }

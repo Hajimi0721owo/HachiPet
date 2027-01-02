@@ -14,7 +14,26 @@ canvas{position:absolute;left:0;top:0;transform-origin:0 0;transition:opacity .2
 #say{padding:9px 18px 10px;text-align:center;transition:opacity .16s}
 #say strong{display:block;font-size:18px;color:#d6457f} #say:not(.on) i{display:none}
 #say i{position:absolute;left:50%;bottom:-9px;width:13px;height:13px;margin-left:-8px;background:#fffaf6;border:solid #2b2350;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+#reader{display:none;align-items:center;gap:8px;padding:6px 13px 6px 7px;border:2px solid #2b2350;border-radius:21px;
+ color:#382c64;box-shadow:0 3px 0 #2b235024,0 5px 12px #24144d12}
+body[data-reader] #reader{display:flex;opacity:1;visibility:visible}
+body[data-reader] #say,body[data-reader] #tag{visibility:hidden}
+body[data-reader=preparing].hover,body[data-reader=playing].hover{cursor:pointer}
+#reader::after{content:"";position:absolute;left:var(--tip);bottom:-7px;width:10px;height:10px;transform:translateX(-50%) rotate(45deg);
+ background:#fffaf6;border:solid #2b2350;border-width:0 2px 2px 0}
+#reader.below::after{top:-7px;bottom:auto;transform:translateX(-50%) rotate(225deg)}
+#reader .meter{display:flex;align-items:center;justify-content:center;gap:2px;width:24px;height:24px;border-radius:50%;
+ background:#d6457f;color:white;font:800 16px/1 system-ui}
+#reader .meter i{display:none;width:2px;height:14px;background:white;border-radius:2px}
+body[data-reader=playing] #reader .meter i{display:block}
+body[data-reader=preparing] #reader .meter::before{content:"…";padding-bottom:6px}
+body[data-reader=ready] #reader .meter::before{content:"✓"}
+body[data-reader=error] #reader .meter::before{content:"!"}
+#reader small{padding-left:8px;border-left:1px solid #dacfdc;color:#735776;font-size:12px;font-weight:500}
+body[data-reader=ready] #reader small,body[data-reader=error] #reader small{display:none}
+@media(prefers-reduced-motion:reduce){#reader .meter i{transform:none!important}#reader .meter i:nth-child(odd){height:7px}}
 </style>
 <canvas id="c"></canvas><div id="tag" class="pill"></div>
 <div id="say" class="pill"><strong></strong><span></span><i></i></div>
+<div id="reader" class="pill" role="status"><span class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><strong></strong><small>点桌宠停止</small></div>
 <script type="module" src="pet.js"></script></html>

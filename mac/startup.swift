@@ -33,7 +33,7 @@ extension App {
     }
     func pageReady() { ready = true; tries = 0; gaveUp = false; note?.removeFromSuperview(); note = nil }
     /// 网页自己说没成，或者它的进程没了：歇一秒再来
-    func pageFailed() { let mine = load; if !ready { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.notReady(mine) } } }
+    func pageFailed() { if !testing { reader.stop() }; let mine = load; if !ready { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.notReady(mine) } } }
     func webViewWebContentProcessDidTerminate(_ w: WKWebView) { if w === web { pageFailed() } }
     private func notReady(_ which: Int) {
         guard !ready, which == load, !gaveUp else { return }          // 已经好了，或者早换过新的了

@@ -458,4 +458,16 @@ for (const reason of ['醒得太慢', '静音', '时钟冻结', '被替换']) {
   await go(100);
   ok('快进演示仍说原台词，不消耗真实报信冷却', speaker.voiceAt === previous && heard(0, 'line')[0]?.buffer.name === 'long_a');
 }
+{
+  const sound = await fresh();
+  sound.reading = true;
+  sound.say('hug_a', { force: true });
+  await go(200);
+  sound.reading = false;
+  await go(1500);
+  ok('朗读不改变出声设置，也不补播旧台词', sound.on && heard(0, 'line').length === 0);
+  sound.say('poke_a', { force: true });
+  await go(200);
+  ok('朗读结束后能说新台词', heard(0, 'line').at(-1)?.buffer.name === 'poke_a');
+}
 process.exit(bad ? 1 : 0);

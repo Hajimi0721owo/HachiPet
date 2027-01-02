@@ -25,6 +25,54 @@ import WebKit
     check("默认无会话观察", app.watch.empty)
     await wait(1.5)
     let snd = await js("PET.sound.state+' '+PET.sound.loaded") as? String ?? "?"; check("台词齐", snd.hasSuffix(" 10"), snd)
+    if part == "reader" {
+        // Synthetic badge + native click test. No real reader or session data.
+        let root = URL(fileURLWithPath: "/")
+        check("兼容哈基麦授权摘要", ReplyReader.scope(root, "demo-1") ==
+              "55e16bfb5d18a23bca14032d003eb6b7d4d31d2ceaca3b54d10ae6b5534b7284")
+        check("无效授权", ["", "x y", "x\n", String(repeating: "a", count: 129)].allSatisfy {
+            ReplyReader.scope(root, $0) == nil
+        })
+        app.buildMenu()
+        app.menuNeedsUpdate(app.menu)
+        check("朗读入口", app.menu.item(withTitle: "启用回复朗读")?.isEnabled == true &&
+              app.menu.item(withTitle: "停止本次朗读")?.isHidden == true && !app.reader.enabled)
+        _ = await js("PET.mute(true); PET.setSize(1); PET.home()")
+        for skin in ["anime", "tang", "human"] {
+            _ = await js("PET.skin('\(skin)')")
+            await wait(0.7)
+            check("更换皮肤 " + skin, await js("PET.cfg.skin") as? String == skin)
+            for mode in ["ready", "preparing", "playing", "error", "off"] {
+                _ = await js("PET.reader('\(mode)')")
+                await wait(0.14)
+                let truth = await js("""
+                    (() => {
+                      const e = document.getElementById('reader'), s = getComputedStyle(e);
+                      const r = e.getBoundingClientRect(), mode = '\(mode)';
+                      const active = ['preparing','playing'].includes(mode);
+                      if (PET.sound.reading !== active || PET.sound.on) return false;
+                      if (mode === 'off') return !document.body.dataset.reader && s.display === 'none';
+                      return document.body.dataset.reader === mode && s.visibility === 'visible' &&
+                        s.pointerEvents === 'none' && s.opacity === '1' && r.width > 80 &&
+                        r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+                    })()
+                """)
+                check(skin + " " + mode, truth as? Bool == true)
+                if mode == "playing" {
+                    await shot("reader_" + skin)
+                    let count = app.readerStopTests
+                    if let hit = app.rects.first {
+                        send(.leftMouseDown, hit.midX, hit.midY)
+                        send(.leftMouseUp, hit.midX, hit.midY)
+                        await wait(0.15)
+                    }
+                    check(skin + " 点击打断", app.readerStopTests == count + 1)
+                }
+            }
+        }
+        check("朗读和陪伴均未启动", app.watch.empty && !app.reader.enabled)
+        exit(bad == 0 ? 0 : 1)
+    }
     if part == "smoke" {
         let idle = await js("!PET.sound.on && PET.cfg.skin==='anime' && PET.body.mode==='sit'") as? Bool
         check("启动后默认静音、原版坐好", app.ready && !app.gaveUp && idle == true, "载入次数 \(app.load)")
