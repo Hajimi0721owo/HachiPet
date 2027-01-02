@@ -45,7 +45,9 @@ export class GL {
   begin(x, y, w, h, dpr) {
     const g = this.g, W = Math.round(w * dpr), H = Math.round(h * dpr);
     if (this.c.width !== W || this.c.height !== H) {
-      this.c.width = W; this.c.height = H;
+      // 写入相同尺寸也会重置画布。横拖时一般只有宽度改变。
+      if (this.c.width !== W) this.c.width = W;
+      if (this.c.height !== H) this.c.height = H;
       this.c.style.width = w + 'px'; this.c.style.height = h + 'px';
     }
     this.c.style.transform = `translate(${x}px,${y}px)`;

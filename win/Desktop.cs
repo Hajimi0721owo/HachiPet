@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -16,6 +17,7 @@ namespace HachiPet
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool SystemParametersInfo(uint action, uint param, out Rect rect, uint flags);
+        [DllImport("user32.dll")] internal static extern uint GetDpiForSystem();
         [DllImport("user32.dll")] internal static extern uint GetDpiForWindow(IntPtr window);
         [DllImport("user32.dll")] internal static extern short GetAsyncKeyState(int key);
         [DllImport("user32.dll")] internal static extern IntPtr WindowFromPoint(Point point);
@@ -244,6 +246,74 @@ namespace HachiPet
         }
     }
 
+    // One stationary composition surface. Only the small mouse layer captures input.
+    internal sealed class DisplayLayout
+    {
+        internal readonly Rectangle Bounds;
+        internal readonly Rectangle[] WorkAreas;
+        private readonly Rectangle[] monitors;
+
+        internal static DisplayLayout Capture(bool primaryOnly)
+        {
+            var screens = Screen.AllScreens;
+            if (primaryOnly || screens.Length == 1)
+            {
+                var area = Desktop.WorkArea();
+                return new DisplayLayout(new[] { area }, new[] { area });
+            }
+            var ordered = new List<Screen> { Screen.PrimaryScreen };
+            foreach (var screen in screens)
+                if (!screen.Primary) ordered.Add(screen);
+            return new DisplayLayout(ordered.ConvertAll(s => s.Bounds).ToArray(),
+                ordered.ConvertAll(s => s.WorkingArea).ToArray());
+        }
+
+        internal DisplayLayout(Rectangle[] frames, Rectangle[] areas)
+        {
+            Bounds = frames[0];
+            foreach (var frame in frames) Bounds = Rectangle.Union(Bounds, frame);
+            monitors = Array.ConvertAll(frames, Relative);
+            WorkAreas = Array.ConvertAll(areas, Relative);
+        }
+
+        private Rectangle Relative(Rectangle rect)
+        {
+            rect.Offset(-Bounds.Left, -Bounds.Top);
+            return rect;
+        }
+
+        private static double[] Css(Rectangle r, double scale)
+        {
+            return new[] { r.X / scale, r.Y / scale, r.Width / scale, r.Height / scale };
+        }
+
+        internal double[][][] Screens(double scale)
+        {
+            if (monitors.Length == 1) return null;
+            var result = new double[monitors.Length][][];
+            for (int i = 0; i < result.Length; i++)
+                result[i] = new[] { Css(monitors[i], scale), Css(WorkAreas[i], scale) };
+            return result;
+        }
+
+        // A bounding rectangle can include gaps between monitors and taskbars.
+        internal Rectangle[] ClipHits(Rectangle[] boxes, ref Rectangle bounds)
+        {
+            if (monitors.Length == 1 || boxes.Length == 0) return boxes;
+            var clipped = new List<Rectangle>();
+            bounds = Rectangle.Empty;
+            foreach (var box in boxes)
+                foreach (var area in WorkAreas)
+                {
+                    var part = Rectangle.Intersect(box, area);
+                    if (part.Width <= 0 || part.Height <= 0) continue;
+                    clipped.Add(part);
+                    bounds = bounds.IsEmpty ? part : Rectangle.Union(bounds, part);
+                }
+            return clipped.ToArray();
+        }
+    }
+
     // Rectangles arrive in CSS pixels. The viewport and Win32 input use physical pixels.
     internal static class HitLayout
     {
@@ -301,7 +371,7 @@ namespace HachiPet
         private bool held;
         private double[][] rects = new double[0][];
         private double scale;
-        private Rectangle workArea;
+        private DisplayLayout layout;
         private Rectangle[] boxes = new Rectangle[0];
         private bool presented;
         internal bool Dragging { get { return held; } }
@@ -324,12 +394,12 @@ namespace HachiPet
             };
         }
 
-        internal void LayoutFor(Rectangle area, double dpiScale)
+        internal void LayoutFor(DisplayLayout next, double dpiScale, bool reset)
         {
             if (held) ReleaseAt(last);
-            workArea = area;
+            layout = next;
             scale = dpiScale;
-            SetHits(rects);
+            SetHits(reset ? null : rects);
         }
 
         internal void SetHits(double[][] next)
@@ -337,7 +407,8 @@ namespace HachiPet
             rects = next != null && next.Length <= HitLayout.MaxRects ? next : new double[0][];
             if (held) return;
             Rectangle bounds;
-            boxes = HitLayout.Clip(rects, workArea.Size, scale, out bounds);
+            boxes = HitLayout.Clip(rects, layout.Bounds.Size, scale, out bounds);
+            boxes = layout.ClipHits(boxes, ref bounds);
             if (bounds.IsEmpty) Hide();
             var region = new Region();
             region.MakeEmpty();
@@ -345,9 +416,9 @@ namespace HachiPet
                 if (!box.IsEmpty) region.Union(box);
             // WinForms can round up very small forms. Trust the resulting origin, not its requested size.
             if (bounds.IsEmpty) bounds.Size = new Size(1, 1);
-            bounds.Offset(workArea.Location);
+            bounds.Offset(layout.Bounds.Location);
             if (Bounds != bounds) Bounds = bounds;
-            region.Translate(workArea.Left - Left, workArea.Top - Top);
+            region.Translate(layout.Bounds.Left - Left, layout.Bounds.Top - Top);
             Region = region;
             if (presented && !Empty && !Visible) Show();
         }
@@ -361,13 +432,13 @@ namespace HachiPet
 
         private Point ToViewport(Point local)
         {
-            return HitLayout.ViewportPoint(local, Location, workArea.Location);
+            return HitLayout.ViewportPoint(local, Location, layout.Bounds.Location);
         }
 
         internal bool Accepts(Point screen)
         {
             if (!Visible || !Bounds.Contains(screen)) return false;
-            screen.Offset(-workArea.Left, -workArea.Top);
+            screen.Offset(-layout.Bounds.Left, -layout.Bounds.Top);
             foreach (var box in boxes)
                 if (box.Contains(screen)) return true;
             return false;

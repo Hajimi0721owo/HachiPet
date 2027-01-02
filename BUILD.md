@@ -30,6 +30,24 @@ win\build\app\HachiPet.exe
 
 请一起保留 exe、DLL、web、tools 和随附文档。普通版使用优化编译并关闭调试符号，兼容框架编译器，无需 Roslyn 专有选项。构建后会自动核对发布目录，打包前再按[发布清单](RELEASING.md)验证。若已有 win\build\app 目录，请先移走旧构建。WebView2 数据目录被系统策略或环境变量改写时，程序会停止启动，避免误用其他配置。
 
+Windows 扩展桌面下，桌宠从主屏启动。按住左键拖到另一块屏幕，松手后落在该屏的工作区。“叫她回来”会把桌宠送到当前屏幕右侧。整个桌面统一使用系统缩放比例，跨越不同 DPI 的屏幕时保持抓取位置和像素大小。显示器布局改变后回到主屏。
+
+## Linux（预览）
+
+需要 Python 3.10+、PyGObject、GTK 4 和 WebKitGTK 6.0；托盘图标另用一个小的 GTK 3 进程（GTK 4 已移除 `Gtk.StatusIcon`）。Ubuntu / Debian：
+
+```sh
+sudo apt install python3 python3-gi gir1.2-gtk-4.0 gir1.2-webkit-6.0 gir1.2-gtk-3.0
+sh linux/build.sh
+build/linux/HachiPet/HachiPet
+```
+
+GTK4 + WebKitGTK 6.0 是在 Ubuntu 26.04 上验证的透明 WebGL 路径；GTK3 + WebKit2GTK 4.1 在 XWayland 下会残留透明缓冲旧帧，因此不再使用。构建会复用 `tools/stage.py` 的网页素材清单，并把 `linux/hachipet.py`、`linux/agents.py`、`linux/tray.py` 和一个 `HachiPet` 启动器放进输出目录。`linux/tray.py` 只负责托盘图标和发送点击命令，菜单/页面仍在 GTK4 主进程。GNOME Wayland 下外壳会自动用 `GDK_BACKEND=x11`（XWayland）启动，以便定位、置顶和用 XShape 限制鼠标输入区域；没有 XWayland 时会明确退出，不会留下挡住桌面的全屏窗口。XWayland 在 Wayland 窗口上方收不到全局指针；逗猫棒激活时桌宠窗口会临时占用整个工作区的鼠标输入来跟随鼠标，点宠物外收起逗猫棒并恢复点击穿透。没有托盘图标时，再次运行启动器或 `--show` / `--toggle` 可把躲起来的桌宠叫回来，`--quit` 退出正在运行的实例。
+
+多屏下从主屏工作区启动。按住桌宠拖到另一块屏幕，松手后落在目标屏的工作区。装有 `xvfb`、`xauth` 和 `libxtst6` 时，可用 `python3 tools/test_linux_drag.py` 在独立虚拟显示器里模拟 100% 和 200% 缩放下的三屏拖拽。实际桌面缩放和 XWayland 仍需另验。
+
+Linux 的 Hook 传输使用 `$XDG_CACHE_HOME/hachipet/local.hachipet.hooks3.<source>` 私有 FIFO。`tools/hachipet_hook.py` 已包含 Linux 分支，`tools/setup.py` 的部署流程与 macOS 相同；实际部署仍按 [GUIDE.md](GUIDE.md) 预览、确认再写入。
+
 ## 资源与许可
 
 `tools/stage.py` 按白名单复制网页、三套完整皮肤、十句成品语音和许可文件。脚本按 art.json 校验姿势清单，缺少任何一张都会报错。舞蹈的 478 张 WebP 逐张检查封装和长度，按 507 帧时间表播放。人形和原版有 sit_blink，糖猫不眨眼。长条贴图的 cut1 和 cut2 之间应留直筒，分别用于拉伸或重复采样。
@@ -47,6 +65,8 @@ node tools/test_brain.mjs
 node tools/test_sound.mjs
 node tools/test_acts.mjs
 node tools/test_doll.mjs
+python3 tools/test_setup.py
+python3 tools/test_linux_agents.py
 ```
 
 Mac 钩子测试使用 build 下的私有管道、合成输入和无业务的测试子进程。图形自测使用独立测试应用、透明窗口和一次性网页存储，自动静音，只向自身窗口发送模拟事件并截取自身画面。测试包括两套长条皮肤的下拖收起、人形、糖猫舞蹈、菜单、切换和语音解码。第二条图形命令额外注入启动故障，检查超时重试和手动恢复。
@@ -75,6 +95,8 @@ Windows 手动验收可在新的命令提示符先执行 `set HACHIPET_TEST_MODE
 验证鼠标穿透时，先在桌宠关闭时试一次，再开桌宠重复。在记事本新建一页，输入几个测试词，确认单击能定位、双击能选词、右键能打开菜单。在桌宠周围和屏幕中间各试一次，再检查拖动、右键菜单和「躲起来 / 出来」。记录系统版本、WebView2 版本、缩放和后方程序实际收到的点击。若桌面无法操作，可用 Ctrl + Shift + Esc 打开任务管理器，只结束本次测试的 HachiPet.exe。
 
 验证 Windows 右键菜单时，切到原版皮肤，让记事本获得焦点，再右键点桌宠。单击记事本里的另一个位置，菜单应收起，光标应一次就移到点击处。重新打开菜单，在「小动作」子菜单按一次 Esc 应只收起子菜单，再按一次应关闭主菜单。分别试过 Esc、「快进看她变长」和「小动作 → 滚圈圈」后，确认能直接在记事本继续输入，也能立刻重开菜单。最后检查托盘菜单，确认点按和拖动桌宠仍不抢焦点。
+
+Windows 图形自测最后会模拟左右屏往返拖动。有多块显示器时使用当前布局，只有一块时将工作区分为左右两段。真机验收时请另试副屏在左侧或上方、不同缩放比例、任务栏位于不同边缘和拔掉副屏。确认跨屏时不跳动，松手后可重新抓取、打开右键菜单，原位置可点击穿透。
 
 两端仍需另验普通启动、真实多屏、视频、全屏、实际音量、休眠恢复与长期运行。Windows 真机自测结果请与交叉编译结果分开记录。
 

@@ -88,12 +88,41 @@ def windows_owner(pid=None, expected="agy.exe"):
     return 0, 0
 
 
+def linux_owner(pid=None, expected=b"agy"):
+    if pid is None:
+        pid = os.getppid()
+    for _ in range(3):
+        if pid <= 1:
+            break
+        try:
+            with open(f"/proc/{pid}/comm", "rb") as f:
+                comm = f.read(16).strip()
+            with open(f"/proc/{pid}/stat", "rb") as f:
+                raw = f.read()
+            if os.stat(f"/proc/{pid}").st_uid != os.getuid():
+                break
+            end = raw.rfind(b")")
+            fields = raw[end + 2:].split()
+            ppid = int(fields[1])
+            start = int(fields[19])
+        except (OSError, ValueError, IndexError):
+            break
+        if expected is None or comm == expected:
+            return pid, start
+        if comm not in (b"sh", b"bash", b"zsh"):
+            break
+        pid = ppid
+    return 0, 0
+
+
 def launcher():
     try:
         if sys.platform == "darwin":
             return mac_owner()
         if sys.platform == "win32":
             return windows_owner()
+        if sys.platform.startswith("linux"):
+            return linux_owner()
     except (OSError, AttributeError):
         pass
     return 0, 0
@@ -123,6 +152,64 @@ def ant_signal(event, stop, root):
     else:
         return None
     return action, root.bytes
+
+
+def dsh_signal(event):
+    """Map the DSH bridge's compact session/event payload to a Hooks 3 action.
+
+    DSH is a plugin host, not a command-hook client. Its bridge plugin sends
+    only the session id, turn number, event type and terminal reason: never
+    messages, tool arguments or paths. `turn/start` opens the turn; step and
+    tool activity keep it alive; only a completed `turn/end` reports success.
+    """
+    session = event.get("session_id")
+    turn = event.get("turn")
+    if not valid_id(session) or type(turn) is not int or turn < 0:
+        return None
+    if event.get("subagent") is True:
+        return None
+    kind = event.get("hook_event_name")
+    if kind == "turn/start":
+        action = "B"
+    elif kind in ("step/start", "step/end", "tool/call", "tool/result"):
+        action = "H"
+    elif kind == "turn/end":
+        action = "S" if event.get("reason") == "completed" else "X"
+    else:
+        return None
+    return action, (session + "\0" + str(turn)).encode("utf-8")
+
+
+def dsh_control_event(event, salt, timestamp, source, scope, turn):
+    """Pairing receipts for DSH shell tool calls.
+
+    The DSH bridge includes the shell command and its result only for calls
+    that mention hachipet_hook.py. A P frame records the call before it runs;
+    the command's own I frame carries the request; a later C frame with the
+    fresh ticket and this same call confirms it.
+    """
+    kind = event.get("hook_event_name")
+    call_id = event.get("call_id")
+    if kind not in ("tool/call", "tool/result") or not valid_id(call_id):
+        return None
+    if event.get("tool_name") not in ("pwsh", "bash", "sh"):
+        return None
+    verb = command_verb(event.get("command"), source, event.get("cwd"))
+    if not verb:
+        return None
+    call = tag(salt, b"call", turn + b"\0" + call_id.encode())
+    stamp = timestamp
+    millis = event.get("event_time_ms")
+    if isinstance(millis, (int, float)) and not isinstance(millis, bool) and millis > 0:
+        stamp = int(millis * 1000)
+    if kind == "tool/call":
+        return pack("P", call, stamp, scope, tag(salt, b"turn", turn), verb)
+    if event.get("is_error") is True or not isinstance(event.get("result_text"), str):
+        return None
+    ticket = receipt(event.get("result_text"))
+    if not ticket:
+        return None
+    return pack("C", call, stamp, scope, tag(salt, b"receipt", ticket.encode()), verb=verb)
 
 
 def turn_signal(event, source):
@@ -162,7 +249,7 @@ def turn_signal(event, source):
 
 # Control uses an explicit command, never a phrase found in a prompt. A ticket is
 # generated only in the actual command, after the client's execution approval.
-SOURCES = ("codex", "claude", "ant")
+SOURCES = ("codex", "claude", "ant", "dsh")
 VERBS = {"bind": "b", "unbind": "u", "all": "a", "status": "q"}
 ZERO = "0" * 32
 FRAME = 145
@@ -284,6 +371,15 @@ def read_event(stream, salt, timestamp, source, stop=False):
         if event.get("hookEventName") in ("PreToolUse", "PostToolUse") and not stop:
             return control_event(event, salt, timestamp, source, scope, session.bytes)
         signal = ant_signal(event, stop, session)
+    elif source == "dsh" and not stop:
+        signal = dsh_signal(event)
+        if not signal:
+            return None
+        scope = tag(salt, b"scope", event["session_id"].encode())
+        if signal[0] == "H":
+            control = dsh_control_event(event, salt, timestamp, source, scope, signal[1])
+            if control:
+                return control
     elif source in ("codex", "claude") and not stop:
         signal = turn_signal(event, source)
         if not signal:
@@ -328,6 +424,13 @@ def mac_path(source):
     return os.path.join(home, "Library", "Caches", "local.hachipet.hooks3." + source)
 
 
+def linux_path(source):
+    from pwd import getpwuid
+    home = getpwuid(os.getuid()).pw_dir
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(home, ".cache")
+    return os.path.join(base, "hachipet", "local.hachipet.hooks3." + source)
+
+
 def write_fifo(path, build):
     flags = os.O_WRONLY | os.O_NONBLOCK | os.O_NOFOLLOW
     if not stat.S_ISFIFO(os.lstat(path).st_mode):
@@ -338,7 +441,11 @@ def write_fifo(path, build):
         if (not stat.S_ISFIFO(info.st_mode) or info.st_uid != os.getuid()
                 or info.st_mode & 0o077 or info.st_nlink != 1):
             return False
-        salt = f"{info.st_ino}:{info.st_birthtime}".encode()
+        birth = getattr(info, "st_birthtime", None)
+        if birth is None:
+            salt = f"{info.st_dev}:{info.st_ino}".encode()
+        else:
+            salt = f"{info.st_ino}:{birth}".encode()
         frame = build(hashlib.sha256(salt).digest())
         return bool(frame and len(frame) == FRAME and os.write(fd, frame) == FRAME)
     finally:
@@ -402,6 +509,8 @@ def dispatch(source, make):
         return write_fifo(mac_path(source), make)
     if sys.platform == "win32":
         return write_map(windows_name(source), make)
+    if sys.platform.startswith("linux"):
+        return write_fifo(linux_path(source), make)
     return False
 
 
@@ -412,9 +521,10 @@ def read_result(source, ticket):
     def ask(salt):
         return pack("?", tag(salt, b"receipt", ticket.encode()), time.time_ns() // 1000, ZERO, reply_id)
 
-    if sys.platform == "darwin":
+    if sys.platform == "darwin" or sys.platform.startswith("linux"):
         import select
-        path = mac_path(source) + ".answer." + reply_id
+        base = mac_path(source) if sys.platform == "darwin" else linux_path(source)
+        path = base + ".answer." + reply_id
         os.mkfifo(path, 0o600)
         created = os.lstat(path)
         fd = None
@@ -469,7 +579,7 @@ def control(args):
 def main(args):
     if args and args[0] in (*VERBS, "result"):
         return control(args)
-    if args not in (["codex"], ["claude"], ["ant"], ["ant", "--stop"]):
+    if args not in (["codex"], ["claude"], ["ant"], ["ant", "--stop"], ["dsh"]):
         return 0
     source = args[0]
     stop = len(args) == 2

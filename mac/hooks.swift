@@ -45,7 +45,10 @@ final class HookInput {
     }
 
     init?(source: Source, home: URL, requestOnly: Bool) {
-        selection = SessionScope(requestOnly: requestOnly)
+        // DSH emits tool/call before its approval prompt; allow a longer wait
+        // for the explicit pairing command (and its I frame) to arrive.
+        selection = SessionScope(requestOnly: requestOnly, callWindow: source == .dsh ? 900 : 90,
+                                  allowDelayedP: source == .dsh)
         self.source = source
         let folder = home.appendingPathComponent("Library/Caches")
         guard folder.resolvingSymlinksInPath().path == home.resolvingSymlinksInPath()

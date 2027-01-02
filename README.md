@@ -42,11 +42,13 @@
 
 **没装 AI 工具也能玩。** 换到原版或糖猫，右键选「快进看她变长」。想陪你等真实任务，右键进 **「陪我等 AI」**，用 **「复制接入指引」** 把说明交给自己的 Agent，或照[部署指南](GUIDE.md)手动接入。
 
+**DeepSeek Harness（DSH）** 走 [`integrations/dsh`](integrations/dsh/README.md) 的 host 插件：在 DSH 插件管理器安装本地 bundle 后，右键选「DeepSeek Harness」，同样可以只陪当前会话或记住配对。Windows 上配对前先在 DSH 把该会话切到「完全权限」；「工作区内修改」会挡住本地配对通道，直接得到 `unconfirmed`。
+
 **想只陪一个会话，就说「哈基米，陪我干活」。** 首次在可信项目接入，按客户端要求审查钩子，再点对应工具选「记住，只等我叫她」。以后打开桌宠，在该项目的新主会话说这句话。等 Agent 确认配对，从下轮起陪你，不用填编号。重启只等你再叫她，不记会话。没确认时见[操作与兼容条件](PAIRING.md)。
 
 > **从 v0.3.0 升级**　新版不再读取聊天日志，三家工具都改用本地钩子（Hooks 3）。之前接过 AI 的朋友，请按[迁移说明](GUIDE.md#停用迁移和卸载)重新接入。只玩桌宠可以跳过。
 
-Codex、Claude Code 和 Antigravity 可分开授权，也能只开本次或明确选本次全部会话。勾选仅说明接收入口已开。任务跑到 45 秒后仍有进展，她才可能开始敲电脑。长时间安静会暂时坐回去，没收到正常结束就不报喜。
+Codex、Claude Code、Antigravity 和 DeepSeek Harness（DSH）可分开授权，也能只开本次或明确选本次全部会话。勾选仅说明接收入口已开。任务跑到 45 秒后仍有进展，她才可能开始敲电脑。长时间安静会暂时坐回去，没收到正常结束就不报喜。
 
 <p align="center">
 <picture>
@@ -84,25 +86,28 @@ Codex、Claude Code 和 Antigravity 可分开授权，也能只开本次或明�
 | :--- | :--- | :--- |
 | **Mac · Apple 芯片** | 将「哈基米桌宠.app」拷到应用程序目录后双击（无 Dock 图标，菜单栏出现猫图标或「喵」） | 目标 macOS 13+，源码构建见 [BUILD.md](BUILD.md#macos) |
 | **Windows · x64 预览** | 将整包解压到同一文件夹后双击 `HachiPet.exe`（托盘图标可能收在 `∧` 里） | 需 .NET 4.8 与 WebView2 Runtime，保留同目录 DLL 与 `web`，构建见 [BUILD.md](BUILD.md#windows-x64-预览) |
+| **Linux · 预览** | 运行 `build/linux/HachiPet/HachiPet`；没有托盘时再次运行或 `--show` / `--toggle` 叫回，`--quit` 退出 | 需 Python 3.10+、GTK 4 与 WebKitGTK 6.0（托盘图标使用独立 GTK 3 小进程）；GNOME Wayland 需要 XWayland，构建见 [BUILD.md](BUILD.md#linux) |
 
-两端都需要可用的 WebGL 2。如系统拦截未签名应用，请核对来源或按 [构建说明](BUILD.md) 在本机自行编译，保留系统安全设置。
+各平台都需要可用的 WebGL 2。如系统拦截未签名应用，请核对来源或按 [构建说明](BUILD.md) 在本机自行编译，保留系统安全设置。
 
 <details>
 <summary><strong>v0.4.0 验证范围</strong>　Mac、Windows 和可选的 AI 接入</summary>
 
 - **Mac**　已在 Apple 芯片上验证启动恢复、原生菜单、三套皮肤、舞蹈播放与打断。应用使用本地签名，未经 Apple 公证。
 - **Windows x64 预览**　在 Windows 11 真机上通过 62 项原生自测和 57 项补充交互检查。自动检查的 1,152 个透明区域采样点均未拦截点击。不同屏幕缩放和 WebView2 版本的表现可能有差异。感谢 [@shadiu114514 在 PR #1 中提供的反馈与验证](https://github.com/Hajimi0721owo/HachiPet/pull/1)。
-- **陪我等 AI**　使用真实接入脚本和模拟事件验证了三家工具的会话筛选、停用和过期处理。本版尚未逐一连接真实客户端验收。
+- **陪我等 AI**　使用真实接入脚本和模拟事件验证了会话筛选、停用和过期处理。Linux 上已用真实 Codex 0.180.0、Claude Code 2.1.358（两者使用 DeepSeek API）和 DSH 0.2.2-rc.1 验证接收、配对和等待；Antigravity 未实机验收。
+- **Linux 预览**　在 Ubuntu 26.04 / GNOME 50.1 Wayland 上验证了 Python/GTK4/WebKitGTK 6.0 宿主、透明 WebGL 窗口、三套皮肤页面、右键菜单、X11 输入区域（只让宠物矩形接收鼠标）、显示/隐藏与退出、Hook FIFO。已用真实 DSH 0.2.2-rc.1、Codex 0.180.0 和 Claude Code 2.1.358（后两者使用 DeepSeek API）验证接收、配对和等待状态；Antigravity 未实测。GNOME Wayland 下需要 XWayland（通过 X11 后端运行）；没有 `DISPLAY` 时程序会报错退出，不提供原生 Wayland 后端。
 
 </details>
 
 <details>
 <summary><strong>隐私与数据细节</strong>　平时读什么、同意观察后读什么</summary>
 
-- **平时**　使用光标位置、鼠标按键状态和屏幕工作区判断点击范围。Mac 另读取窗口边界与层级以避开全屏。Windows 会检查空白处命中的窗口，普通版不写入鼠标穿透日志。不录屏、不录音、不记录键盘内容。
+- **平时**　使用光标位置、鼠标按键状态和屏幕工作区判断点击范围。Mac 另读取窗口边界与层级以避开全屏。Windows 会检查空白处命中的窗口，普通版不写入鼠标穿透日志。Linux 用 X11/XWayland 的指针与按键状态，并把输入区域限制在宠物矩形；GNOME Wayland 下运行在 XWayland。不录屏、不录音、不记录键盘内容。
 - **Windows 测试**　手动测试和图形自测都使用独立临时目录与 InPrivate，退出时尽力清理。异常中止可能留下临时数据。图形自测会保留指定的本地截图和检查结果，详见[自测说明](BUILD.md#自测)。
 - **陪我等 AI**　桌宠不扫描会话目录，也不补读历史。已配置的钩子由客户端启动，标准输入可能含提示词、路径和工具输出。未开启相应接收时，脚本在读输入前退出。开启时只在内存中提取状态和匿名代号，配对还会核对专用命令和随机回执。Antigravity 还会在识别出直接调用的 agy 时核对它是否退出。桌宠另看键鼠空闲时长，Mac 还用系统电源断言估计视频播放。
-- **本地处理**　页面只收到临时编号、工具名、开始时间、工作状态和正常收工时间。桌宠不保存或上传会话，不改 AI 配置。按请求授权只记来源开关。部署工具经确认才写项目。停用接收后钩子仍可能被客户端调用，要彻底移除请看[部署指南](GUIDE.md)。事件边界见[桥接说明](BRIDGE.md)。
+- **DSH 插件**　`integrations/dsh` 的 host 插件在本地订阅 DSH 的 `session/event`，与钩子脚本之间用标准输入；普通事件只带会话、轮次、事件名和结束原因。配对时只为严格命中配对命令形式的 shell 调用附带调用号、命令、cwd，结果只转发 `HACHI3-<32 hex>` 回执；不写日志或传给页面，子代理跳过。
+- **本地处理**　页面只收到临时编号、工具名、开始时间、工作状态和正常收工时间。桌宠不保存或上传会话，不改 AI 配置。按请求授权只记来源开关。部署工具经确认才写项目。Linux 的 Hook FIFO 位于 `$XDG_CACHE_HOME/hachipet`（默认 `~/.cache/hachipet`），按需授权位于 `~/.config/hachipet/preferences.json`。停用接收后钩子仍可能被客户端调用，要彻底移除请看[部署指南](GUIDE.md)。事件边界见[桥接说明](BRIDGE.md)。
 
 </details>
 
@@ -115,6 +120,7 @@ Codex、Claude Code 和 Antigravity 可分开授权，也能只开本次或明�
 | :--- | :--- |
 | **Mac** | 访达 `⇧⌘G` 前往 `~/Library/WebKit/` 与 `~/Library/Caches/`，只移走 `local.hachipet.community.skins`；独立体验版对应 `local.hachipet.community.trial040.skins`。屏幕选择和按需授权另存于 `~/Library/Preferences/` 同名 `.plist` |
 | **Windows** | 资源管理器前往 `%LOCALAPPDATA%\HachiPetCommunity`，移走其中的 `profile`（三套皮肤共用）。按需授权另存于当前用户注册表，优先从菜单忘记 |
+| **Linux** | 退出后移走 `~/.local/share/hachipet`（网页存储）与 `~/.cache/hachipet`（WebKit 缓存和 Hook FIFO）；按需授权在 `~/.config/hachipet/preferences.json` |
 
 </details>
 

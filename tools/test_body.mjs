@@ -1,6 +1,7 @@
 // 物理冒烟测试：node tools/test_body.mjs
 import { load } from './load.mjs';
 const { Body } = await load('body.js');
+const { Viewport } = await load('viewport.js');
 const mk = () => { const b = new Body({ nat: 240, sitH: 150, half: 32, head: 118 }); b.F.x = 700; b.setWorld(1400, 900); return b; };
 const run = (b, s, f) => { let mx = 0, mn = 1e9; for (let i = 0; i < s * 240; i++) { f?.(i / 240); b.step(1 / 240); mx = Math.max(mx, b.len); mn = Math.min(mn, b.len); for (const v of [b.H.x, b.H.y, b.F.x, b.F.y, b.q]) if (!Number.isFinite(v)) throw new Error('NaN'); } return [mn, mx]; };
 let bad = 0; const ok = (n, c, x = '') => { console.log(c ? '  过' : '✗ 没过', n, x); if (!c) bad++; };
@@ -35,4 +36,77 @@ b = mk(); b.grab(700, 830); run(b, .4, t => b.drag(700, 830 - t * 900)); run(b, 
 { let slip = 0; for (let i = 0; i < 80; i++) for (const far of [46, 200]) { const c = mk(), dt = 1 / (200 + i * 1.3); c.hopTo(700 + far, far); for (let t = 0; t < .7; t += dt) c.step(dt); if (c.F.vx || c.F.y !== c.floor || !c.play('slinky')) slip++; } ok('小跳落地就站稳，不会接着滑（步长有长有短）', slip === 0, `160 次里滑走 ${slip} 次`); }
 for (const doll of [false, true]) { const c = new Body({ nat: doll ? 90 : 240, sitH: 150, half: 32, head: 118, doll }); const x = doll ? 900 : 980; c.F.x = x; c.setWorld(1400, 900); c.grab(x, 830); run(c, .4, t => c.drag(x, 830 - t * 650)); run(c, .25, t => c.drag(x + 1500 * t, 570)); c.release(); let px = c.F.x, pv = 0, jerk = 0, most = 0; for (let i = 0; i < 180; i++) { for (let k = 0; k < 4; k++) c.step(1 / 240); const v = c.F.x - px; if (c.F.x > 1300) jerk = Math.max(jerk, Math.abs(v - pv)); pv = v; px = c.F.x; most = Math.max(most, px); } ok(`${doll ? '人形' : '长条'}甩在半空撞边：软着停，不顶死`, most > 1326 && most < 1359.5 && jerk < 13, `最远 ${most.toFixed(0)}，一帧最多变 ${jerk.toFixed(1)}`); }
 { const one = n => { const c = mk(); c.F.x = 200; c.grab(200, 830); for (let i = 1; i <= n * .3; i++) { c.drag(200 + 1200 * i / n, 830); for (let k = 0; k < 240 / n; k++) c.step(1 / 240); } c.release(); for (let i = 0; i < 720; i++) c.step(1 / 240); return c.F.x; }, p = one(60), q = one(120); ok('60 和 120 赫兹滑得一样远', Math.abs(p - q) < 25, `${p.toFixed(0)} / ${q.toFixed(0)}`); }
+// 两块屏拼接处不能触发单屏的左右限位，也不能把双脚吸到上一屏的地面。
+const view = new Viewport([
+  [[0, 0, 1400, 906], [0, 0, 1400, 906]],
+  [[1400, 0, 1200, 850], [1400, 0, 1200, 850]],
+]);
+b = mk(); b.grab(720, 830); b.drag(1399, 830);
+view.drag(b, { x: 1399, y: 830 }); run(b, 1);
+const beforeSeam = b.F.x;
+b.drag(1401, 830); run(b, .5);
+ok('横跨屏缝两点，保留抓取偏移', Math.abs(beforeSeam - 1379) < 1 && Math.abs(b.F.x - beforeSeam - 2) < 1);
+const beforeDrop = b.F.x, mouse = { x: 1401, y: 830 };
+const target = view.drop(b, mouse, {}); b.release();
+ok('失焦时按最后的光标位置选屏', target === 1 && mouse.x === 1 && b.floor === 844);
+ok('贴着屏缝松手位置连续', Math.abs(1400 + b.F.x + b.landing.x - beforeDrop) < .01);
+run(b, 1); ok('松手后收回目标工作区', !b.landing && b.F.x >= 40 && b.F.x < 1200);
+b.grab(100, 810);
+ok('屏幕之间的空白不切换工作区', view.drop(b, mouse, { x: 1401, y: 880 }) === null && b.w === 1200);
+b.release();
+b = mk(); b.grab(700, 830); b.drag(700, 1); run(b, 1);
+const footY = b.F.y;
+b.drag(700, -1); b.dragBounds(0, 1400, -6); run(b, 1 / 60);
+ok('向上跨屏不吸附到新地面', Math.abs(b.H.y - 1) < 2 && Math.abs(b.F.y - footY) < 10);
+b.dropAt(0, 800, 1400, 794); b.release(); run(b, 3);
+ok('向上跨屏松手后在新地面坐下', b.mode === 'sit' && b.F.y === 794 && !b.landing);
+b = mk(); b.grab(700, 830); b.drag(700, 910); b.dragBounds(0, 1400, 1700); run(b, .4);
+ok('向下跨屏拎起', b.mode === 'held' && Math.abs(b.H.y - 910) < 1 && b.F.y < 1600);
+// WebKit 和 GTK 可能相差一帧。匀速拖动时，视口不能突然比桌宠移动得更远。
+const pan = new Viewport([[[0, 0, 2800, 1800], [0, 0, 2800, 1800]]], true);
+b = mk(); b.grab(700, 830);
+let maxStep = 0, visible = true;
+for (let i = 0; i <= 600; i++) {
+  const step = Math.min(i, 600 - i);
+  b.F.x = 700 + step * 5;
+  b.F.y = 500 + step * 3;
+  const { viewX, viewY } = pan;
+  pan.follow(b, false, 1400, 900);
+  maxStep = Math.max(maxStep, Math.abs(pan.viewX - viewX), Math.abs(pan.viewY - viewY));
+  visible &&= pan.left <= b.F.x && b.F.x < pan.left + 1400 &&
+    pan.top <= b.F.y - b.dim.sitH && b.F.y < pan.top + 900;
+}
+ok('长距离往返拖动保持可见，视口不跳变', visible && maxStep <= 5, '最大平移 ' + maxStep);
+// 主屏在右下方，左上屏有顶部任务栏，右上屏有左侧任务栏。
+const layout = [
+  [[960, 720, 1080, 800], [960, 720, 1080, 760]],
+  [[0, 0, 960, 720], [0, 20, 960, 700]],
+  [[960, 0, 1080, 720], [1000, 0, 1040, 720]],
+];
+for (const moving of [false, true]) {
+  const desktop = new Viewport(layout, moving);
+  const ground = moving ? 754 : 760;
+
+  b = mk(); b.setWorld(1080, desktop.floor());
+  ok('工作区落点与视口模式匹配', b.floor === ground && desktop.local(970, 730).x === 10);
+  for (const [x, y, index, floor] of [[480, 350, 1, 694], [1540, 300, 2, 714], [1450, 1100, 0, ground]]) {
+    b.grab(b.F.x, b.F.y - 70);
+    const pointer = desktop.local(x, y);
+    b.drag(pointer.x, pointer.y);
+    desktop.drag(b, { x, y }); run(b, 1);
+    const before = b.H.x + desktop.offsetX;
+    const selected = desktop.drop(b, pointer, { x, y });
+    const dx = Math.abs(b.H.x + desktop.offsetX - before);
+    b.release(); run(b, 3);
+    desktop.update(b.landing);
+    ok((moving ? '移动' : '固定') + '视口往返跨屏 ' + index + '，原点和任务栏正确', selected === index && dx < .01 &&
+      b.mode === 'sit' && b.F.y === floor && desktop.local(x, y).x === pointer.x);
+  }
+  desktop.follow(b, false, moving ? 1080 : 2040, moving ? 800 : 1520);
+  ok('视口平移与模式匹配', moving ? desktop.viewX > 0 : desktop.viewX === 0 && desktop.viewY === 0);
+}
+const desktop = new Viewport(layout);
+const event = { isTrusted: true, screenX: -30, screenY: 40, clientX: 930, clientY: 50 };
+ok('移动视口使用屏幕坐标，固定视口使用窗口坐标', pan.point(event).x === -30 && desktop.point(event).x === 930);
+ok('合成事件使用窗口坐标', pan.point({ ...event, isTrusted: false }).x === 930);
 process.exit(bad ? 1 : 0);
