@@ -11,3 +11,4 @@
 - [@wpr114514](https://github.com/wpr114514) · 贡献龙娘三形态（普通/人形/礼服）与大肥鱼皮肤立绘、三套 86 条语音包、双宠同屏、弹弓抛零食、激光笔、物理毛线球、零食雨接接乐及全皮肤专属互动双帧动画与 macOS 全屏显示支持 · [PR #6](https://github.com/Hajimi0721owo/HachiPet/pull/6)
 - [@kkkano](https://github.com/kkkano) · 复现并提供动画帧重复调度修复方案、回归测试和浏览器性能对照 · [PR #20](https://github.com/Hajimi0721owo/HachiPet/pull/20)
 - [@SauryCC](https://github.com/SauryCC) · 提供 Android 端悬浮桌宠移植参考方案与安卓真机基础功能验证 · [PR #24](https://github.com/Hajimi0721owo/HachiPet/pull/24)
+- [@1186117865zzj-byte](https://github.com/1186117865zzj-byte) · 提供 HachiRead 按上下文调整朗读语速和语气的方案与对比试听示例 · [PR #22](https://github.com/Hajimi0721owo/HachiPet/pull/22)
