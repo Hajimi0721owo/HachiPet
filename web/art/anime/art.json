@@ -72,7 +72,13 @@
   "sit_happy",
   "sit_hug",
   "sit_sleep",
-  "toy_fish"
+  "toy_fish",
+  "spicy_a",
+  "spicy_b",
+  "laser_a",
+  "laser_b",
+  "ball_a",
+  "ball_b"
  ],
  "headRatio": 1.97,
  "fur": false,
@@ -102,6 +108,56 @@
     "bath_a",
     "bath_b"
    ]
+  }
+ },
+ "poses": {
+  "spicy_a": {
+   "w": 1254,
+   "h": 1254,
+   "cx": 593.5,
+   "top": 40.0,
+   "foot": 1188.0,
+   "bodyW": 1031.0
+  },
+  "spicy_b": {
+   "w": 1254,
+   "h": 1254,
+   "cx": 594.5,
+   "top": 40.0,
+   "foot": 1188.0,
+   "bodyW": 1033.0
+  },
+  "laser_a": {
+   "w": 1254,
+   "h": 1254,
+   "cx": 595.5,
+   "top": 40.0,
+   "foot": 1188.0,
+   "bodyW": 1055.0
+  },
+  "laser_b": {
+   "w": 1254,
+   "h": 1254,
+   "cx": 594.5,
+   "top": 40.0,
+   "foot": 1188.0,
+   "bodyW": 1033.0
+  },
+  "ball_a": {
+   "w": 1254,
+   "h": 1254,
+   "cx": 605.0,
+   "top": 40.0,
+   "foot": 1188.0,
+   "bodyW": 1078.0
+  },
+  "ball_b": {
+   "w": 1254,
+   "h": 1254,
+   "cx": 594.0,
+   "top": 40.0,
+   "foot": 1188.0,
+   "bodyW": 1040.0
   }
  }
 }

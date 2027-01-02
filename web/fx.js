@@ -1,6 +1,6 @@
 // 小特效：爱心、音符、星星、问号、怒气、彩纸、灰尘……都用代码画，拼在一张贴图里，和她画在同一张画布上
 const INK = '#2b2155', S = 128, COL = 4;
-const NAMES = ['heart', 'note', 'spark', 'star', 'ask', 'bang', 'angry', 'dots', 'puff', 'paper0', 'paper1', 'paper2', 'bubble', 'snot', 'drop'];
+const NAMES = ['heart', 'note', 'spark', 'star', 'ask', 'bang', 'angry', 'dots', 'puff', 'paper0', 'paper1', 'paper2', 'bubble', 'snot', 'drop', 'flame'];
 const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), pick = l => l[Math.random() * l.length | 0];
 
 // 每个图案画在 128 的格子中间；和立绘一样：深紫粗描边 + 亮色填充 + 一点高光
@@ -23,6 +23,12 @@ const ART = {
   bubble(g) { const r = g.createRadialGradient(-12, -14, 6, 0, 0, 52); r.addColorStop(0, 'rgba(255,255,255,.12)'); r.addColorStop(.62, 'rgba(190,214,255,.3)'); r.addColorStop(.86, 'rgba(236,178,255,.62)'); r.addColorStop(1, 'rgba(150,196,255,.85)'); g.fillStyle = r; g.beginPath(); g.arc(0, 0, 50, 0, TAU); g.fill(); g.lineWidth = 4; g.strokeStyle = 'rgba(82,72,160,.75)'; g.stroke(); shine(g, -20, -22, 12, 7); shine(g, 22, 24, 5, 3); },
   snot(g) { g.fillStyle = 'rgba(176,220,255,.72)'; g.beginPath(); g.arc(0, 0, 48, 0, TAU); g.fill(); g.lineWidth = 9; g.strokeStyle = INK; g.stroke(); shine(g, -18, -20, 11, 7); },
   drop(g) { ink(g, new Path2D('M0 -48C9 -24 30 -6 30 15A30 30 0 1 1 -30 15C-30 -6 -9 -24 0 -48Z'), '#8fdcff', 13); shine(g, -9, 18, 6, 9); },
+  flame(g) {
+    ink(g, new Path2D('M0 -50 C20 -24 40 -2 34 24 C29 44 12 50 0 50 C-18 50 -36 36 -34 14 C-32 -6 -16 -12 -14 -30 C-8 -22 -4 -36 0 -50 Z'), '#ff5722', 12);
+    const inner = new Path2D('M2 -18 C14 -2 22 12 18 28 C14 40 4 44 -4 42 C-16 40 -20 26 -16 12 C-12 2 -4 -4 2 -18 Z');
+    g.fillStyle = '#ffd54a'; g.fill(inner);
+    g.fillStyle = '#fff9d6'; g.beginPath(); g.ellipse(0, 24, 7, 10, 0, 0, TAU); g.fill();
+  },
 };
 export function fxCanvas() {
   const c = document.createElement('canvas'); c.width = S * COL; c.height = S * COL; const g = c.getContext('2d');
@@ -53,7 +59,25 @@ export class Fx {
   pow(x, y, n = 8, k = 'spark', v = 130) { for (let i = 0; i < n; i++) { const a = i / n * TAU + rnd(-.2, .2), w = v * rnd(.75, 1.15); this.add(k, x + Math.cos(a) * 16, y + Math.sin(a) * 16, { vx: Math.cos(a) * w, vy: Math.sin(a) * w, drag: 2.6, r: rnd(6, 11), vr: rnd(-3, 3), life: rnd(.55, .85) }); } }
   // 彩纸从头顶喷出来，翻着面往下飘
   confetti(x, y, n = 26) { for (let i = 0; i < n; i++) { const d = i % 2 ? 1 : -1; this.add('paper' + i % 3, x + d * 26, y + 10, { vx: d * rnd(20, 170), vy: rnd(-250, -120), g: 260, drag: 1.5, r: rnd(6, 9), rot: rnd(0, 6), vr: rnd(-5, 5), flip: rnd(6, 13), sway: 8, life: rnd(1.5, 2.3) }); } }
-  // 肥皂泡：慢慢往上飘，碰到光标就破
+  // 吃辣喷火 + 头顶冒白烟 + 眼角飙泪特效
+  spicyBurst(x, mouthY, topY) {
+    for (let i = 0; i < 3; i++) {
+      const side = i === 0 ? 0 : (i % 2 ? 1 : -1);
+      this.add('flame', x + side * rnd(10, 26), mouthY + rnd(-10, 8), {
+        vx: side * rnd(45, 125) + rnd(-22, 22), vy: rnd(-155, -85),
+        drag: 1.8, r: rnd(10, 15), rot: rnd(-.28, .28), vr: rnd(-2.5, 2.5), life: rnd(.45, .72), grow: .35,
+      });
+    }
+    this.add('puff', x + pick([-1, 1]) * rnd(24, 42), topY + rnd(6, 22), {
+      vx: pick([-1, 1]) * rnd(18, 48), vy: rnd(-75, -45), drag: 1.5, r: rnd(9, 13), life: rnd(.55, .85), grow: .8,
+    });
+    if (Math.random() < .65) {
+      const d = pick([-1, 1]);
+      this.add('drop', x + d * rnd(18, 34), mouthY - rnd(12, 24), {
+        vx: d * rnd(85, 145), vy: rnd(-110, -55), g: 420, drag: .5, r: rnd(7, 10), rot: d * .5, life: rnd(.5, .75),
+      });
+    }
+  }
   soap(x, y) { this.add('bubble', x, y, { vx: rnd(-92, -58), vy: rnd(-30, -14), drag: .55, r: rnd(7, 17), sway: rnd(5, 11), life: rnd(3, 4.6), pops: true, grow: .25 }); }
   // 返回这一帧碰破了几个
   touch(x, y) { let n = 0; for (const p of this.list) if (p.pops && p.t > .1 && p.t < p.life - .1 && Math.hypot(p.X - x, p.Y - y) < p.r + 9) { p.t = p.life; n++; this.pow(p.X, p.Y, 5, 'drop', 70); } return n; }

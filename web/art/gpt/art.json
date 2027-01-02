@@ -1,0 +1,163 @@
+{
+ "sit": {
+  "w": 1254,
+  "h": 1254,
+  "cx": 627.0,
+  "top": 41,
+  "foot": 1188,
+  "bodyW": 1026
+ },
+ "noodle": {
+  "w": 981,
+  "h": 1602,
+  "cx": 463.0,
+  "top": 18,
+  "foot": 1585,
+  "pit": 457,
+  "cut1": 964,
+  "cut2": 1139,
+  "bodyW": 243,
+  "headW": 492
+ },
+ "hang": {
+  "w": 981,
+  "h": 1511,
+  "cx": 463.0,
+  "top": 11,
+  "foot": 1494,
+  "pit": 486,
+  "cut1": 840,
+  "cut2": 1015,
+  "bodyW": 245,
+  "headW": 492
+ },
+ "reach": {
+  "w": 981,
+  "h": 1602,
+  "cx": 463.0,
+  "top": -40,
+  "foot": 1585,
+  "pit": 457,
+  "cut1": 964,
+  "cut2": 1139,
+  "bodyW": 243,
+  "headW": 492
+ },
+ "sleep": {
+  "w": 1436,
+  "h": 957,
+  "cx": 718.0,
+  "top": 158,
+  "foot": 858,
+  "bodyW": 1389,
+  "slow": true
+ },
+ "toy": {
+  "w": 512,
+  "h": 768,
+  "cx": 256.0,
+  "ring": 270,
+  "body": 516,
+  "foot": 762
+ },
+ "images": [
+  "hang",
+  "noodle_free",
+  "noodle_held",
+  "noodle_panic",
+  "noodle_reach",
+  "noodle_work",
+  "sit",
+  "sit_blink",
+  "sit_happy",
+  "sit_hug",
+  "sit_sleep",
+  "toy_fish",
+  "spicy_a",
+  "spicy_b",
+  "laser_a",
+  "laser_b",
+  "ball_a",
+  "ball_b"
+ ],
+ "headRatio": 1.93,
+ "fur": false,
+ "skits": {
+  "eat": {
+   "w": 1254,
+   "h": 1254,
+   "cx": 626.2,
+   "top": 40,
+   "foot": 1186,
+   "bodyW": 1034,
+   "images": [
+    "eat_a",
+    "eat_b",
+    "eat_c"
+   ]
+  },
+  "bath": {
+   "w": 2150.4,
+   "h": 1434.3,
+   "cx": 1073.1,
+   "top": 94.5,
+   "foot": 1352.4,
+   "bodyW": 2091.6,
+   "slow": true,
+   "images": [
+    "bath_a",
+    "bath_b"
+   ]
+  }
+ },
+ "poses": {
+  "spicy_a": {
+   "w": 1254,
+   "h": 1254,
+   "cx": 621.0,
+   "top": 41.0,
+   "foot": 1187.0,
+   "bodyW": 1030.0
+  },
+  "spicy_b": {
+   "w": 1254,
+   "h": 1254,
+   "cx": 621.5,
+   "top": 41.0,
+   "foot": 1187.0,
+   "bodyW": 1029.0
+  },
+  "laser_a": {
+   "w": 1254,
+   "h": 1254,
+   "cx": 618.0,
+   "top": 41.0,
+   "foot": 1187.0,
+   "bodyW": 1048.0
+  },
+  "laser_b": {
+   "w": 1254,
+   "h": 1254,
+   "cx": 617.5,
+   "top": 41.0,
+   "foot": 1187.0,
+   "bodyW": 1035.0
+  },
+  "ball_a": {
+   "w": 1254,
+   "h": 1254,
+   "cx": 612.0,
+   "top": 41.0,
+   "foot": 1187.0,
+   "bodyW": 1032.0
+  },
+  "ball_b": {
+   "w": 1254,
+   "h": 1254,
+   "cx": 617.0,
+   "top": 41.0,
+   "foot": 1187.0,
+   "bodyW": 1032.0
+  }
+ }
+}

@@ -47,16 +47,17 @@ export function noodleMesh(b, cfg, s, fur) {
   return b.act ? parts.reverse() : parts;              // 滚成圈时头叠在脚上面
 }
 
-// lean：整个人歪一点（人形走路时一步一歪）
-export function sitRows(b, cfg, s, time, lean = 0) {
+// lean：整个人歪一点（人形走路时一步一歪）；flip：水平镜像（骑乘左右转身）
+export function sitRows(b, cfg, s, time, lean = 0, flip = false) {
   const { w, h, cx, foot } = cfg, n = 18, rows = [];
   const breath = Math.sin(time * (cfg.slow ? 1.3 : 2.1)) * (cfg.slow ? .025 : .009), sy = b.q + breath, sx = 1 / Math.sqrt(Math.max(.45, sy));
+  const fcx = flip ? w - cx : cx;
   for (let i = 0; i <= n; i++) {
     const r = [], up = (foot - i / n * h) * s, t = Math.max(0, up / (foot * s));
     const sway = Math.sin(time * 1.05) * 1.6 * t * t + b.shear * up * t + lean * up;
     for (let j = 0; j <= 8; j++) {
-      const X = (j / 8 * w - cx) * s, wide = lerp(sx, 1, t * .45);
-      r.push([b.F.x + X * wide + sway, b.F.y - up * sy, j / 8, i / n]);
+      const X = (j / 8 * w - fcx) * s, wide = lerp(sx, 1, t * .45);
+      r.push([b.F.x + X * wide + sway, b.F.y - up * sy, flip ? 1 - j / 8 : j / 8, i / n]);
     }
     rows.push(r);
   }

@@ -25,11 +25,17 @@ namespace HachiPet
         public double size { get; set; }
         public bool muted { get; set; }
         public string skin { get; set; }
+        public string buddy { get; set; }
         public string grow { get; set; }
         public bool? @long { get; set; }
         public string[] acts { get; set; }
         public bool follow { get; set; }
         public bool toy { get; set; }
+        public bool laser { get; set; }
+        public bool ball { get; set; }
+        public bool rain { get; set; }
+        public bool ride { get; set; }
+        public bool snack { get; set; }
         public bool asleep { get; set; }
     }
 
@@ -121,8 +127,9 @@ namespace HachiPet
         private readonly Timer pointer = new Timer { Interval = 16 };
         private readonly Timer agents = new Timer { Interval = 2000 };
         private readonly Timer routingGuard = new Timer { Interval = 500 };
+        private readonly Timer escapeTimer = new Timer { Interval = 50 };
         private Blockage previousBlock;
-        private bool repairAttempted;
+        private bool repairAttempted, escapeHeld;
         private int routingRepairs;
         private readonly AgentWatch watch;
         private readonly Timer idleTimer = new Timer { Interval = 400 };
@@ -259,6 +266,7 @@ namespace HachiPet
             watch = paths.Isolated ? new AgentWatch((source, requestOnly) => null)
                 : new AgentWatch(HookInput.Open, new RequestMemory());
             routingGuard.Tick += delegate { CheckRouting(); };
+            escapeTimer.Tick += delegate { PollEscape(); };
             idleTimer.Tick += delegate { UpdateIdle(); };
             Text = "哈基米桌宠";
             Bounds = Desktop.WorkArea();
@@ -555,6 +563,7 @@ namespace HachiPet
                 case "hit": mouse.SetHits(msg.rects); break;
                 case "state":
                     state = msg;
+                    RefreshEscape();
                     if (menu.Visible && syncMenu != null) syncMenu();
                     break;
                 case "want":
@@ -598,6 +607,7 @@ namespace HachiPet
             BuildMenu();
             if (!watch.Empty) ObservationChanged(null);
             RefreshPointer();
+            RefreshEscape();
         }
 
         private void ObservationChanged(Source? stopped)
@@ -632,6 +642,32 @@ namespace HachiPet
             lastPointer = null;
             pointer.Enabled = shots == null && ready && Visible && wantPointer;
             if (pointer.Enabled) SendPointer();
+        }
+
+        private bool InteractiveActive
+        {
+            get { return state.rain || state.laser || state.ball || state.snack || state.ride; }
+        }
+
+        // Preserve WS_EX_NOACTIVATE / MA_NOACTIVATE: detect Escape natively without taking keyboard focus.
+        private void RefreshEscape()
+        {
+            bool need = shots == null && ready && Visible && InteractiveActive;
+            if (!need) escapeHeld = false;
+            else if (!escapeTimer.Enabled) escapeHeld = (Desktop.GetAsyncKeyState(0x1B) & 0x8000) != 0;
+            escapeTimer.Enabled = need;
+        }
+
+        private void PollEscape()
+        {
+            if (closing || web == null || !Visible || !InteractiveActive) { RefreshEscape(); return; }
+            bool down = (Desktop.GetAsyncKeyState(0x1B) & 0x8000) != 0; // VK_ESCAPE
+            if (down && !escapeHeld)
+            {
+                escapeHeld = true;
+                web.ExecuteScriptAsync("PET.cancel()");
+            }
+            else if (!down) escapeHeld = false;
         }
 
         private async void SendPointer()
@@ -671,6 +707,7 @@ namespace HachiPet
                 routingGuard.Start();
             }
             RefreshPointer();
+            RefreshEscape();
         }
 
         private ToolStripMenuItem ActionMenu()
@@ -700,9 +737,37 @@ namespace HachiPet
             parent.DropDownItems.Add(item);
         }
 
+        private ToolStripMenuItem BuddyMenu()
+        {
+            var buddies = new ToolStripMenuItem("双宠同屏");
+            AddBuddy(buddies, "关闭（单只）", "");
+            buddies.DropDownItems.Add(new ToolStripSeparator());
+            AddBuddy(buddies, "原版", "anime");
+            AddBuddy(buddies, "糖猫玩偶", "tang");
+            AddBuddy(buddies, "人形", "human");
+            AddBuddy(buddies, "龙娘", "gpt");
+            AddBuddy(buddies, "龙娘（人形）", "gpt_doll");
+            AddBuddy(buddies, "龙娘（礼服）", "gpt_human");
+            AddBuddy(buddies, "大肥鱼", "fish");
+            return buddies;
+        }
+
+        private void AddBuddy(ToolStripMenuItem parent, string label, string id)
+        {
+            string script = "PET.buddy('" + id + "')";
+            var item = new ToolStripMenuItem(label) { Tag = id };
+            item.Click += async delegate { await web.ExecuteScriptAsync(script); };
+            parent.DropDownItems.Add(item);
+        }
+
         private void BuildMenuItems()
         {
             var toy = Command("拿出逗猫棒", () => state.toy ? "PET.toy(false)" : "PET.toy(true)");
+            var laser = Command("打开激光笔", () => state.laser ? "PET.laser(false)" : "PET.laser(true)");
+            var ball = Command("丢出毛线球", () => state.ball ? "PET.ball(false)" : "PET.ball(true)");
+            var rain = Command("零食雨接接乐", () => state.rain ? "PET.rain(false)" : "PET.rain(true)");
+            var ride = Command("猫骑龙 · 传话翻译", () => state.ride ? "PET.ride(false)" : "PET.ride(true)");
+            var toss = Command("抛一条小鱼干", () => "PET.toss()");
             var demo = Command("快进看她变长", () => "PET.demo()");
             var actions = ActionMenu();
             menu.Items.Add(actions);
@@ -715,6 +780,12 @@ namespace HachiPet
             var anime = Command("原版", () => "PET.skin('anime')");
             var tang = Command("糖猫玩偶", () => "PET.skin('tang')");
             var human = Command("人形", () => "PET.skin('human')");
+            var gpt = Command("龙娘", () => "PET.skin('gpt')");
+            var gptDoll = Command("龙娘（人形）", () => "PET.skin('gpt_doll')");
+            var gptHuman = Command("龙娘（礼服）", () => "PET.skin('gpt_human')");
+            var fish = Command("大肥鱼", () => "PET.skin('fish')");
+            var buddies = BuddyMenu();
+            menu.Items.Add(buddies);
             var sound = Command("出声", () => state.muted ? "PET.mute(false)" : "PET.mute(true)");
             menu.Items.Add(new ToolStripSeparator());
             var small = Command("小只", () => "PET.setSize(0.75)");
@@ -726,11 +797,21 @@ namespace HachiPet
             menu.Items.Add("退出", null, delegate { Close(); });
             syncMenu = delegate
             {
-                toy.Text = state.toy ? "收起逗猫棒" : "拿出逗猫棒";
+                bool isDragon = state.skin == "gpt" || state.skin == "gpt_doll" || state.skin == "gpt_human";
+                string toyLabel = isDragon ? "逗龙棒" : state.skin == "fish" ? "逗鱼棒" : "逗猫棒";
+                string eatLabel = isDragon ? "吃溏心蛋" : state.skin == "fish" ? "吃白米饭" : "吃小鱼干";
+                string tossLabel = isDragon ? "抛一颗溏心蛋" : state.skin == "fish" ? "抛一碗白米饭" : "抛一条小鱼干";
+                toy.Text = state.toy ? "收起" + toyLabel : "拿出" + toyLabel;
+                laser.Text = state.laser ? "收起激光笔" : "打开激光笔";
+                ball.Text = state.ball ? "收起毛线球" : "丢出毛线球";
+                rain.Text = state.rain ? "收起零食雨" : "零食雨接接乐";
+                ride.Text = state.ride ? "收起猫骑龙" : "猫骑龙 · 传话翻译";
+                toss.Text = tossLabel;
                 demo.Enabled = none.Enabled = little.Enabled = free.Enabled = state.@long ?? true;
                 foreach (ToolStripMenuItem action in actions.DropDownItems)
                 {
                     string id = (string)action.Tag;
+                    if (id == "eat") action.Text = eatLabel;
                     action.Enabled = state.acts != null &&
                         (id.Length == 0 ? state.acts.Length > 0 : Array.IndexOf(state.acts, id) >= 0);
                 }
@@ -740,6 +821,16 @@ namespace HachiPet
                 anime.Checked = state.skin == "anime";
                 tang.Checked = state.skin == "tang";
                 human.Checked = state.skin == "human";
+                gpt.Checked = state.skin == "gpt";
+                gptDoll.Checked = state.skin == "gpt_doll";
+                gptHuman.Checked = state.skin == "gpt_human";
+                fish.Checked = state.skin == "fish";
+                string curBuddy = state.buddy ?? "";
+                foreach (ToolStripItem entry in buddies.DropDownItems)
+                {
+                    var b = entry as ToolStripMenuItem;
+                    if (b != null) b.Checked = (string)b.Tag == curBuddy;
+                }
                 sound.Checked = !state.muted;
                 small.Checked = state.size == 0.75;
                 medium.Checked = state.size == 1 || state.size == 0;
@@ -809,6 +900,7 @@ namespace HachiPet
             resourcesClosed = true;
             closing = true;
             routingGuard.Dispose();
+            escapeTimer.Dispose();
             watchdog.Dispose();
             pointer.Dispose();
             agents.Dispose();
