@@ -30,6 +30,20 @@ win\build\app\HachiPet.exe
 
 请一起保留 exe、DLL、web、tools 和随附文档。普通版使用优化编译并关闭调试符号，兼容框架编译器，无需 Roslyn 专有选项。构建后会自动核对发布目录，打包前再按[发布清单](RELEASING.md)验证。若已有 win\build\app 目录，请先移走旧构建。WebView2 数据目录被系统策略或环境变量改写时，程序会停止启动，避免误用其他配置。
 
+## Linux（预览）
+
+需要 Python 3.10+、PyGObject、GTK 4 和 WebKitGTK 6.0；托盘图标另用一个小的 GTK 3 进程（GTK 4 已移除 `Gtk.StatusIcon`）。Ubuntu / Debian：
+
+```sh
+sudo apt install python3 python3-gi gir1.2-gtk-4.0 gir1.2-webkit-6.0 gir1.2-gtk-3.0
+sh linux/build.sh
+build/linux/HachiPet/HachiPet
+```
+
+GTK4 + WebKitGTK 6.0 是在 Ubuntu 26.04 上验证的透明 WebGL 路径；GTK3 + WebKit2GTK 4.1 在 XWayland 下会残留透明缓冲旧帧，因此不再使用。构建会复用 `tools/stage.py` 的网页素材清单，并把 `linux/hachipet.py`、`linux/agents.py`、`linux/tray.py` 和一个 `HachiPet` 启动器放进输出目录。`linux/tray.py` 只负责托盘图标和发送点击命令，菜单/页面仍在 GTK4 主进程。GNOME Wayland 下外壳会自动用 `GDK_BACKEND=x11`（XWayland）启动，以便定位、置顶和用 XShape 限制鼠标输入区域；没有 XWayland 时会明确退出，不会留下挡住桌面的全屏窗口。XWayland 在 Wayland 窗口上方收不到全局指针；逗猫棒激活时桌宠窗口会临时占用整个工作区的鼠标输入来跟随鼠标，点宠物外收起逗猫棒并恢复点击穿透。没有托盘图标时，再次运行启动器或 `--show` / `--toggle` 可把躲起来的桌宠叫回来，`--quit` 退出正在运行的实例。
+
+Linux 的 Hook 传输使用 `$XDG_CACHE_HOME/hachipet/local.hachipet.hooks3.<source>` 私有 FIFO。`tools/hachipet_hook.py` 已包含 Linux 分支，`tools/setup.py` 的部署流程与 macOS 相同；实际部署仍按 [GUIDE.md](GUIDE.md) 预览、确认再写入。
+
 ## 资源与许可
 
 `tools/stage.py` 按白名单复制网页、三套完整皮肤、十句成品语音和许可文件。脚本按 art.json 校验姿势清单，缺少任何一张都会报错。舞蹈的 478 张 WebP 逐张检查封装和长度，按 507 帧时间表播放。人形和原版有 sit_blink，糖猫不眨眼。长条贴图的 cut1 和 cut2 之间应留直筒，分别用于拉伸或重复采样。
@@ -47,6 +61,8 @@ node tools/test_brain.mjs
 node tools/test_sound.mjs
 node tools/test_acts.mjs
 node tools/test_doll.mjs
+python3 tools/test_setup.py
+python3 tools/test_linux_agents.py
 ```
 
 Mac 钩子测试使用 build 下的私有管道、合成输入和无业务的测试子进程。图形自测使用独立测试应用、透明窗口和一次性网页存储，自动静音，只向自身窗口发送模拟事件并截取自身画面。测试包括两套长条皮肤的下拖收起、人形、糖猫舞蹈、菜单、切换和语音解码。第二条图形命令额外注入启动故障，检查超时重试和手动恢复。

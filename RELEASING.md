@@ -20,6 +20,6 @@
 | Windows | `win\build\app` | `python -B tools\package.py windows` | 同命令加 `--zip` |
 | macOS | `build/app` | `python3 -B tools/package.py mac` | 同命令加 `--zip` |
 
-Windows 普通构建自动执行目录验证。两端验证会拒绝多余文件和目录、链接、非普通版标识或资源差异。Windows 还会逐字节比对固定 SDK 的四份文件，Mac 会复核本地签名。检查仅用于防止误装，不能证明源码或可执行文件可信。必须确认构建来源及工具链。
+Linux 预览构建位于 `build/linux/HachiPet`，目前只作为本机运行目录，尚未纳入 `tools/package.py` 的归档验证。Windows 普通构建自动执行目录验证。两端验证会拒绝多余文件和目录、链接、非普通版标识或资源差异。Windows 还会逐字节比对固定 SDK 的四份文件，Mac 会复核本地签名。检查仅用于防止误装，不能证明源码或可执行文件可信。必须确认构建来源及工具链。
 
 归档只重新写入验证过的文件内容和必要的权限，输出为 `dist/HachiPet-windows.zip` 或 `dist/HachiPet-mac.zip`，不覆盖同名文件。另行检查归档清单、内容及 SHA-256，确认许可、指南、接入脚本齐全，且没有用户数据、路径、调试符号、测试程序或额外附件。不要直接分发整个 `dist` 文件夹。未在目标平台运行过的部分单独注明。
